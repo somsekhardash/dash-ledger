@@ -12,7 +12,7 @@ export const categories: Category[] = [
 
 const e = (id: string, name: string, kind: EventItem["kind"], frequency: EventItem["frequency"],
   categoryId: string, rupees: number | null, dueDay: number, dueMonth?: number): EventItem => ({
-  id, name, kind, frequency, categoryId, dueDay, dueMonth, remindDaysBefore: 3, active: true,
+  id, name, kind, frequency, categoryId, dueDay, dueMonth, remindDaysBefore: 3, active: true, tags: [],
   defaultAmountPaise: rupees === null ? null : rupees * 100,
 });
 
@@ -29,6 +29,9 @@ export const events: EventItem[] = [
   e("e9", "Streaming", "DEBIT", "YEARLY", "subs", 1500, 26, 2),
 ];
 
+const tagMap: Record<string, string[]> = { e1: ["home"], e2: ["card"], e3: ["home", "berhampur"], e4: ["home"], e5: ["wealth"], e6: ["home"], e7: ["family"], e8: ["car"], e9: ["fun"] };
+events.forEach((x) => { x.tags = tagMap[x.id] ?? []; });
+
 const variableBase: Record<string, number> = { e2: 62000, e3: 1700 };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 let seed = 7;
@@ -43,7 +46,7 @@ export function buildPayments(today = new Date()): Payment[] {
         : Math.round(variableBase[ev.id] * (0.8 + rnd() * 0.5));
       const past = due <= today;
       out.push({ id: `p${out.length}`, eventId: ev.id, title: ev.name, categoryId: ev.categoryId,
-        amountPaise: rupees * 100, dueDate: iso(due), paidDate: past ? iso(due) : null });
+        amountPaise: rupees * 100, dueDate: iso(due), paidDate: past ? iso(due) : null, isEstimate: ev.defaultAmountPaise === null && !past });
     }
   }
   // one-off expenses

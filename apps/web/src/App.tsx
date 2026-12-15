@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { buildPayments, categories, events as seedEvents } from "./mock";
-import { forecast, inr, monthLabel, monthlyTotals, thisMonth, upcoming } from "./selectors";
+import { forecast, inr, monthLabel, monthlyTotals, thisMonth, typicalAmount, upcoming } from "./selectors";
 import type { EventItem, Frequency, Payment } from "./types";
 import "./styles.css";
 
@@ -17,13 +17,18 @@ export function App() {
   const [payments, setPayments] = useState<Payment[]>(() => buildPayments(today));
   const [items, setItems] = useState<EventItem[]>(seedEvents);
   const [adding, setAdding] = useState(false);
+  const [paying, setPaying] = useState<Payment | null>(null);
+  const [tag, setTag] = useState<string | null>(null);
+  const allTags = useMemo(() => [...new Set(items.flatMap((x) => x.tags))].sort(), [items]);
 
   const month = useMemo(() => thisMonth(payments, today), [payments]);
   const totals = useMemo(() => monthlyTotals(payments, today), [payments]);
   const fc = useMemo(() => forecast(items, payments, today), [items, payments]);
   const soon = useMemo(() => upcoming(payments, today), [payments]);
-  const markPaid = (id: string) =>
-    setPayments((ps) => ps.map((p) => (p.id === id ? { ...p, paidDate: new Date().toISOString().slice(0, 10) } : p)));
+  const pay = (id: string, amountPaise: number, date: string) => {
+    setPayments((ps) => ps.map((p) => (p.id === id ? { ...p, amountPaise, paidDate: date, isEstimate: false } : p)));
+    setPaying(null);
+  };
   const max = Math.max(...totals.map((t) => t.paid), fc[0].total, 1);
 
   return (
@@ -43,7 +48,7 @@ export function App() {
               <div className="row" key={p.id}>
                 <div><span className="dot" style={{ background: cat(p.categoryId).color }} />{p.title}
                   <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{dayLabel(p.dueDate)}</div></div>
-                <div>{inr(p.amountPaise)} <button onClick={() => markPaid(p.id)}>Paid</button></div>
+                <div>{p.isEstimate ? "≈ " : ""}{inr(p.amountPaise)} <button onClick={() => setPaying(p)}>Paid</button></div>
               </div>
             ))}
           </div>
@@ -60,14 +65,16 @@ export function App() {
       {tab === "items" && (
         <>
           <button className="primary" onClick={() => setAdding(true)}>+ Add recurring item</button>
+          <div>{allTags.map((t) => <span key={t} className={`chip ${tag === t ? "on" : ""}`} onClick={() => setTag(tag === t ? null : t)}>#{t}</span>)}</div>
           {(["MONTHLY", "YEARLY"] as Frequency[]).map((f) => (
             <div key={f}>
               <h2>{f === "MONTHLY" ? "Monthly" : "Yearly"}</h2>
               <div className="card">
-                {items.filter((x) => x.frequency === f).map((x) => (
+                {items.filter((x) => x.frequency === f && (!tag || x.tags.includes(tag))).map((x) => (
                   <div className="row" key={x.id}>
                     <div><span className="dot" style={{ background: cat(x.categoryId).color }} />{x.name}
-                      <div className="k">{cat(x.categoryId).name} · day {x.dueDay}{x.dueMonth ? `/${x.dueMonth}` : ""} · remind {x.remindDaysBefore}d before</div></div>
+                      <div className="k">{cat(x.categoryId).name} · day {x.dueDay}{x.dueMonth ? `/${x.dueMonth}` : ""} · remind {x.remindDaysBefore}d before</div>
+                      {x.tags.map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
                     <div>{x.defaultAmountPaise === null ? <span className="k">varies</span> : inr(x.defaultAmountPaise)}</div>
                   </div>
                 ))}
@@ -98,6 +105,7 @@ export function App() {
         </>
       )}
 
+      {paying && <PaySheet p={paying} typical={typicalAmount(payments, paying.eventId)} onClose={() => setPaying(null)} onSave={pay} />}
       {adding && <AddSheet onClose={() => setAdding(false)} onSave={(x) => { setItems((i) => [...i, x]); setAdding(false); }} />}
       <nav className="nav">
         {(["home", "items", "forecast"] as Tab[]).map((t) => (
@@ -111,7 +119,7 @@ export function App() {
 }
 
 function AddSheet({ onSave, onClose }: { onSave: (x: EventItem) => void; onClose: () => void }) {
-  const [f, setF] = useState({ name: "", amount: "", frequency: "MONTHLY" as Frequency, dueDay: "1", categoryId: "home", remind: "3" });
+  const [f, setF] = useState({ name: "", amount: "", frequency: "MONTHLY" as Frequency, dueDay: "1", categoryId: "home", remind: "3", tags: "" });
   const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
   return (
     <div className="card" style={{ position: "fixed", inset: "auto 12px 70px", maxWidth: 456, margin: "0 auto", boxShadow: "0 10px 40px #0006" }}>
@@ -123,13 +131,33 @@ function AddSheet({ onSave, onClose }: { onSave: (x: EventItem) => void; onClose
       <label>Due day of month</label><input inputMode="numeric" value={f.dueDay} onChange={(e) => set("dueDay", e.target.value)} />
       <label>Category</label>
       <select value={f.categoryId} onChange={(e) => set("categoryId", e.target.value)}>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+      <label>Tags (comma separated)</label><input value={f.tags} onChange={(e) => set("tags", e.target.value)} placeholder="home, car" />
       <label>Remind me (days before)</label><input inputMode="numeric" value={f.remind} onChange={(e) => set("remind", e.target.value)} />
       <div className="row" style={{ border: 0 }}>
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={!f.name} onClick={() => onSave({
           id: `e${Date.now()}`, name: f.name, kind: "DEBIT", frequency: f.frequency, categoryId: f.categoryId,
           defaultAmountPaise: f.amount ? Number(f.amount) * 100 : null, dueDay: Number(f.dueDay) || 1,
-          dueMonth: f.frequency === "YEARLY" ? new Date().getMonth() + 1 : undefined, remindDaysBefore: Number(f.remind) || 0, active: true })}>Save</button>
+          dueMonth: f.frequency === "YEARLY" ? new Date().getMonth() + 1 : undefined, remindDaysBefore: Number(f.remind) || 0, active: true,
+          tags: f.tags.split(",").map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean) })}>Save</button>
+      </div>
+    </div>
+  );
+}
+
+function PaySheet({ p, typical, onSave, onClose }: { p: Payment; typical: number | null; onSave: (id: string, paise: number, date: string) => void; onClose: () => void }) {
+  const [amount, setAmount] = useState(String(Math.round(p.amountPaise / 100)));
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  return (
+    <div className="card" style={{ position: "fixed", inset: "auto 12px 70px", maxWidth: 456, margin: "0 auto", boxShadow: "0 10px 40px #0006" }}>
+      <b>Mark {p.title} as paid</b>
+      <label>Amount paid in ₹ (edit if the bill differs)</label>
+      <input autoFocus inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <div className="k">{p.isEstimate ? "Estimated amount. " : ""}{typical ? `Recent average ${inr(typical)}.` : ""}</div>
+      <label>Paid on</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      <div className="row" style={{ border: 0 }}>
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date)}>Confirm</button>
       </div>
     </div>
   );

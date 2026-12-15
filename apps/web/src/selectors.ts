@@ -23,6 +23,12 @@ export function thisMonth(payments: Payment[], today: Date) {
   return { paid, due, list };
 }
 
+/** Suggested amount for a bill: average of its last 3 paid amounts. */
+export const typicalAmount = (payments: Payment[], eventId: string | null) => {
+  const last = payments.filter((p) => p.eventId === eventId && p.paidDate).sort((a, b) => b.dueDate.localeCompare(a.dueDate)).slice(0, 3);
+  return last.length ? Math.round(last.reduce((s, p) => s + p.amountPaise, 0) / last.length) : null;
+};
+
 export const upcoming = (payments: Payment[], today: Date, days = 30) =>
   payments.filter((p) => !p.paidDate && new Date(p.dueDate) <= new Date(today.getTime() + days * 864e5))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));

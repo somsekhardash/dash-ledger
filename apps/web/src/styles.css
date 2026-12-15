@@ -17,4 +17,5 @@ button.primary { background:var(--accent); color:#fff; border-color:var(--accent
 .bar i { display:block; background:var(--accent); border-radius:6px 6px 0 0; margin-bottom:4px; } .bar.f i { background:repeating-linear-gradient(45deg,var(--accent),var(--accent) 4px,transparent 4px,transparent 8px); opacity:.7; }
 label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
 input, select { width:100%; font:inherit; padding:9px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
+.chip { display:inline-block; font-size:11px; padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); margin:4px 4px 0 0; cursor:pointer; } .chip.on { background:var(--accent); color:#fff; border-color:var(--accent); }
 .late { color:var(--warn); } .ok { color:var(--ok); }
