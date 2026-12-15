@@ -1,15 +1,16 @@
 import { useMemo, useState } from "react";
 import { buildPayments, categories, events as seedEvents } from "./mock";
-import { forecast, inr, monthLabel, monthlyTotals, thisMonth, typicalAmount, upcoming } from "./selectors";
-import type { EventItem, Frequency, Payment } from "./types";
+import { forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, recurrenceLabel, thisMonth, typicalAmount, upcoming } from "./selectors";
+import type { EventItem, Payment, Recurrence } from "./types";
 import "./styles.css";
 
 type Tab = "home" | "items" | "forecast";
 const today = new Date();
 const cat = (id: string) => categories.find((c) => c.id === id)!;
-const dayLabel = (iso: string) => {
-  const d = Math.round((new Date(iso).getTime() - today.getTime()) / 864e5);
-  return d < 0 ? `${-d}d overdue` : d === 0 ? "today" : `in ${d}d`;
+const short = (d: Date | string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+const dayLabel = (d: string) => {
+  const n = Math.round((new Date(d).getTime() - today.getTime()) / 864e5);
+  return n < 0 ? `${-n}d overdue` : n === 0 ? "today" : `in ${n}d`;
 };
 
 export function App() {
@@ -19,7 +20,7 @@ export function App() {
   const [adding, setAdding] = useState(false);
   const [paying, setPaying] = useState<Payment | null>(null);
   const [tag, setTag] = useState<string | null>(null);
-  const allTags = useMemo(() => [...new Set(items.flatMap((x) => x.tags))].sort(), [items]);
+  const allTags = useMemo(() => [...new Set([...items.flatMap((x) => x.tags), ...payments.flatMap((p) => p.tags ?? [])])].sort(), [items, payments]);
 
   const month = useMemo(() => thisMonth(payments, today), [payments]);
   const totals = useMemo(() => monthlyTotals(payments, today), [payments]);
@@ -30,6 +31,9 @@ export function App() {
     setPaying(null);
   };
   const max = Math.max(...totals.map((t) => t.paid), fc[0].total, 1);
+  const labels = [...new Set(items.map((x) => recurrenceLabel(x.recurrence)))]
+    .sort((a, b) => periodDays(items.find((x) => recurrenceLabel(x.recurrence) === a)!.recurrence) - periodDays(items.find((x) => recurrenceLabel(x.recurrence) === b)!.recurrence));
+  const oneTime = payments.filter((p) => !p.eventId && (!tag || p.tags?.includes(tag))).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
 
   return (
     <div className="app">
@@ -46,17 +50,15 @@ export function App() {
             {soon.length === 0 && <div className="k">Nothing due. 🎉</div>}
             {soon.map((p) => (
               <div className="row" key={p.id}>
-                <div><span className="dot" style={{ background: cat(p.categoryId).color }} />{p.title}
-                  <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{dayLabel(p.dueDate)}</div></div>
+                <div><span className="dot" style={{ background: cat(p.categoryId).color }} />{p.title}{!p.eventId && <span className="chip">one-time</span>}
+                  <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{short(p.dueDate)} · {dayLabel(p.dueDate)}</div></div>
                 <div>{p.isEstimate ? "≈ " : ""}{inr(p.amountPaise)} <button onClick={() => setPaying(p)}>Paid</button></div>
               </div>
             ))}
           </div>
           <h2>Last 6 months and forecast</h2>
           <div className="card bars">
-            {totals.map((t) => (
-              <div className="bar" key={t.key}><i style={{ height: `${(t.paid / max) * 90}px` }} />{monthLabel(t.key)}</div>
-            ))}
+            {totals.map((t) => <div className="bar" key={t.key}><i style={{ height: `${(t.paid / max) * 90}px` }} />{monthLabel(t.key)}</div>)}
             <div className="bar f"><i style={{ height: `${(fc[0].total / max) * 90}px` }} />{monthLabel(fc[0].key)}</div>
           </div>
         </>
@@ -64,23 +66,35 @@ export function App() {
 
       {tab === "items" && (
         <>
-          <button className="primary" onClick={() => setAdding(true)}>+ Add recurring item</button>
+          <button className="primary" onClick={() => setAdding(true)}>+ Add expense or plan</button>
           <div>{allTags.map((t) => <span key={t} className={`chip ${tag === t ? "on" : ""}`} onClick={() => setTag(tag === t ? null : t)}>#{t}</span>)}</div>
-          {(["MONTHLY", "YEARLY"] as Frequency[]).map((f) => (
-            <div key={f}>
-              <h2>{f === "MONTHLY" ? "Monthly" : "Yearly"}</h2>
-              <div className="card">
-                {items.filter((x) => x.frequency === f && (!tag || x.tags.includes(tag))).map((x) => (
+          {labels.map((l) => {
+            const list = items.filter((x) => recurrenceLabel(x.recurrence) === l && (!tag || x.tags.includes(tag)));
+            return list.length > 0 && (
+              <div key={l}><h2>{l}</h2><div className="card">
+                {list.map((x) => (
                   <div className="row" key={x.id}>
                     <div><span className="dot" style={{ background: cat(x.categoryId).color }} />{x.name}
-                      <div className="k">{cat(x.categoryId).name} · day {x.dueDay}{x.dueMonth ? `/${x.dueMonth}` : ""} · remind {x.remindDaysBefore}d before</div>
+                      <div className="k">{cat(x.categoryId).name} · next {short(nextDue(x, today))} · remind {x.remindDaysBefore}d before</div>
                       {x.tags.map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
                     <div>{x.defaultAmountPaise === null ? <span className="k">varies</span> : inr(x.defaultAmountPaise)}</div>
                   </div>
                 ))}
-              </div>
-            </div>
-          ))}
+              </div></div>
+            );
+          })}
+          {oneTime.length > 0 && (
+            <div><h2>One-time</h2><div className="card">
+              {oneTime.map((p) => (
+                <div className="row" key={p.id}>
+                  <div><span className="dot" style={{ background: cat(p.categoryId).color }} />{p.title}
+                    <div className="k">{short(p.dueDate)} · {p.paidDate ? "paid" : dayLabel(p.dueDate)}</div>
+                    {p.tags?.map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
+                  <div>{p.isEstimate ? "≈ " : ""}{inr(p.amountPaise)}</div>
+                </div>
+              ))}
+            </div></div>
+          )}
         </>
       )}
 
@@ -90,8 +104,8 @@ export function App() {
           {fc.map((m) => (
             <div className="card" key={m.key}>
               <div className="row"><b>{monthLabel(m.key)}</b><b>{inr(m.total)}</b></div>
-              <div className="row"><span className="k">Fixed bills and EMIs</span><span>{inr(m.known)}</span></div>
-              <div className="row"><span className="k">Variable (3-month average)</span><span>{inr(m.predicted)}</span></div>
+              <div className="row"><span className="k">Fixed items and planned one-time</span><span>{inr(m.known)}</span></div>
+              <div className="row"><span className="k">Variable (recent average)</span><span>{inr(m.predicted)}</span></div>
               <div className="k">Likely range {inr(m.low)} to {inr(m.high)}</div>
             </div>
           ))}
@@ -106,48 +120,62 @@ export function App() {
       )}
 
       {paying && <PaySheet p={paying} typical={typicalAmount(payments, paying.eventId)} onClose={() => setPaying(null)} onSave={pay} />}
-      {adding && <AddSheet onClose={() => setAdding(false)} onSave={(x) => { setItems((i) => [...i, x]); setAdding(false); }} />}
+      {adding && <AddSheet onClose={() => setAdding(false)}
+        onSaveItem={(x) => { setItems((i) => [...i, x]); setAdding(false); }}
+        onSaveOnce={(p) => { setPayments((ps) => [...ps, p]); setAdding(false); }} />}
       <nav className="nav">
         {(["home", "items", "forecast"] as Tab[]).map((t) => (
-          <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
-            {t === "home" ? "Home" : t === "items" ? "Recurring" : "Forecast"}
-          </button>
+          <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "home" ? "Home" : t === "items" ? "Plans" : "Forecast"}</button>
         ))}
       </nav>
     </div>
   );
 }
 
-function AddSheet({ onSave, onClose }: { onSave: (x: EventItem) => void; onClose: () => void }) {
-  const [f, setF] = useState({ name: "", amount: "", frequency: "MONTHLY" as Frequency, dueDay: "1", categoryId: "home", remind: "3", tags: "" });
+const presets: Record<string, Recurrence | null> = {
+  ONCE: null, WEEKLY: { unit: "WEEK", interval: 1 }, MONTHLY: { unit: "MONTH", interval: 1 }, QUARTERLY: { unit: "MONTH", interval: 3 },
+  HALF_YEARLY: { unit: "MONTH", interval: 6 }, YEARLY: { unit: "YEAR", interval: 1 },
+};
+
+function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventItem) => void; onSaveOnce: (p: Payment) => void; onClose: () => void }) {
+  const [f, setF] = useState({ name: "", amount: "", repeat: "MONTHLY", n: "50", unit: "DAY", date: iso(today), categoryId: "home", remind: "3", tags: "" });
   const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
+  const tags = f.tags.split(",").map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean);
+  const save = () => {
+    const paise = f.amount ? Number(f.amount) * 100 : null;
+    if (f.repeat === "ONCE") return onSaveOnce({ id: `o${Date.now()}`, eventId: null, title: f.name, categoryId: f.categoryId, tags,
+      amountPaise: paise ?? 0, dueDate: f.date, paidDate: null, isEstimate: true });
+    const recurrence = f.repeat === "CUSTOM" ? { unit: f.unit as Recurrence["unit"], interval: Math.max(1, Number(f.n) || 1) } : presets[f.repeat]!;
+    onSaveItem({ id: `e${Date.now()}`, name: f.name, kind: "DEBIT", categoryId: f.categoryId, tags, recurrence, startDate: f.date,
+      defaultAmountPaise: paise, remindDaysBefore: Number(f.remind) || 0, active: true });
+  };
   return (
-    <div className="card" style={{ position: "fixed", inset: "auto 12px 70px", maxWidth: 456, margin: "0 auto", boxShadow: "0 10px 40px #0006" }}>
-      <b>New recurring item</b>
+    <div className="card" style={{ position: "fixed", inset: "auto 12px 70px", maxWidth: 456, margin: "0 auto", boxShadow: "0 10px 40px #0006", maxHeight: "75vh", overflow: "auto" }}>
+      <b>New expense or plan</b>
       <label>Name</label><input value={f.name} onChange={(e) => set("name", e.target.value)} />
-      <label>Amount in ₹ (leave empty if it varies)</label><input inputMode="numeric" value={f.amount} onChange={(e) => set("amount", e.target.value)} />
+      <label>Amount in ₹ (empty if it varies; you can edit it when paying)</label><input inputMode="numeric" value={f.amount} onChange={(e) => set("amount", e.target.value)} />
       <label>Repeats</label>
-      <select value={f.frequency} onChange={(e) => set("frequency", e.target.value)}><option>MONTHLY</option><option>YEARLY</option></select>
-      <label>Due day of month</label><input inputMode="numeric" value={f.dueDay} onChange={(e) => set("dueDay", e.target.value)} />
+      <select value={f.repeat} onChange={(e) => set("repeat", e.target.value)}>
+        <option value="ONCE">One time only</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option>
+        <option value="QUARTERLY">Every 3 months</option><option value="HALF_YEARLY">Every 6 months</option><option value="YEARLY">Yearly</option><option value="CUSTOM">Custom (every N days, weeks...)</option>
+      </select>
+      {f.repeat === "CUSTOM" && <div style={{ display: "flex", gap: 8 }}>
+        <input inputMode="numeric" value={f.n} onChange={(e) => set("n", e.target.value)} />
+        <select value={f.unit} onChange={(e) => set("unit", e.target.value)}><option value="DAY">days</option><option value="WEEK">weeks</option><option value="MONTH">months</option><option value="YEAR">years</option></select>
+      </div>}
+      <label>{f.repeat === "ONCE" ? "Due date" : "Next due date"}</label><input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} />
       <label>Category</label>
       <select value={f.categoryId} onChange={(e) => set("categoryId", e.target.value)}>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <label>Tags (comma separated)</label><input value={f.tags} onChange={(e) => set("tags", e.target.value)} placeholder="home, car" />
-      <label>Remind me (days before)</label><input inputMode="numeric" value={f.remind} onChange={(e) => set("remind", e.target.value)} />
-      <div className="row" style={{ border: 0 }}>
-        <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={!f.name} onClick={() => onSave({
-          id: `e${Date.now()}`, name: f.name, kind: "DEBIT", frequency: f.frequency, categoryId: f.categoryId,
-          defaultAmountPaise: f.amount ? Number(f.amount) * 100 : null, dueDay: Number(f.dueDay) || 1,
-          dueMonth: f.frequency === "YEARLY" ? new Date().getMonth() + 1 : undefined, remindDaysBefore: Number(f.remind) || 0, active: true,
-          tags: f.tags.split(",").map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean) })}>Save</button>
-      </div>
+      {f.repeat !== "ONCE" && <><label>Remind me (days before)</label><input inputMode="numeric" value={f.remind} onChange={(e) => set("remind", e.target.value)} /></>}
+      <div className="row" style={{ border: 0 }}><button onClick={onClose}>Cancel</button><button className="primary" disabled={!f.name || !f.date} onClick={save}>Save</button></div>
     </div>
   );
 }
 
 function PaySheet({ p, typical, onSave, onClose }: { p: Payment; typical: number | null; onSave: (id: string, paise: number, date: string) => void; onClose: () => void }) {
-  const [amount, setAmount] = useState(String(Math.round(p.amountPaise / 100)));
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [amount, setAmount] = useState(p.amountPaise ? String(Math.round(p.amountPaise / 100)) : "");
+  const [date, setDate] = useState(iso(today));
   return (
     <div className="card" style={{ position: "fixed", inset: "auto 12px 70px", maxWidth: 456, margin: "0 auto", boxShadow: "0 10px 40px #0006" }}>
       <b>Mark {p.title} as paid</b>

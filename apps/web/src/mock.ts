@@ -1,4 +1,5 @@
-import type { Category, EventItem, Payment } from "./types";
+import type { Category, EventItem, Payment, Unit } from "./types";
+import { iso, occurrences } from "./selectors";
 
 export const categories: Category[] = [
   { id: "loan", name: "Loans & EMIs", color: "#6366f1" },
@@ -10,48 +11,53 @@ export const categories: Category[] = [
   { id: "home", name: "Home & car", color: "#64748b" },
 ];
 
-const e = (id: string, name: string, kind: EventItem["kind"], frequency: EventItem["frequency"],
-  categoryId: string, rupees: number | null, dueDay: number, dueMonth?: number): EventItem => ({
-  id, name, kind, frequency, categoryId, dueDay, dueMonth, remindDaysBefore: 3, active: true, tags: [],
-  defaultAmountPaise: rupees === null ? null : rupees * 100,
+const now = new Date();
+const daysAgo = (n: number) => iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 12));
+const e = (id: string, name: string, kind: EventItem["kind"], categoryId: string, rupees: number | null,
+  unit: Unit, interval: number, startDate: string, tags: string[] = []): EventItem => ({
+  id, name, kind, categoryId, tags, recurrence: { unit, interval }, startDate,
+  defaultAmountPaise: rupees === null ? null : rupees * 100, remindDaysBefore: 3, active: true,
 });
 
 // All amounts are fictional.
 export const events: EventItem[] = [
-  e("e1", "Home loan EMI", "DEBIT", "MONTHLY", "loan", 38000, 7),
-  e("e2", "Credit card bill", "DEBIT", "MONTHLY", "cards", null, 28),
-  e("e3", "Electricity", "DEBIT", "MONTHLY", "utilities", null, 26),
-  e("e4", "Broadband", "DEBIT", "MONTHLY", "utilities", 800, 10),
-  e("e5", "Index fund SIP", "INVESTMENT", "MONTHLY", "invest", 10000, 5),
-  e("e6", "Home maintenance", "DEBIT", "MONTHLY", "home", 4000, 7),
-  e("e7", "Life insurance", "DEBIT", "YEARLY", "insurance", 30000, 13, 6),
-  e("e8", "Car insurance", "DEBIT", "YEARLY", "insurance", 17500, 20, 4),
-  e("e9", "Streaming", "DEBIT", "YEARLY", "subs", 1500, 26, 2),
+  e("e1", "Home loan EMI", "DEBIT", "loan", 38000, "MONTH", 1, "2025-05-07", ["home"]),
+  e("e2", "Credit card bill", "DEBIT", "cards", null, "MONTH", 1, "2025-05-28", ["card"]),
+  e("e3", "Electricity", "DEBIT", "utilities", null, "MONTH", 1, "2025-05-26", ["home"]),
+  e("e4", "Broadband", "DEBIT", "utilities", 800, "MONTH", 1, "2025-05-10", ["home"]),
+  e("e5", "Index fund SIP", "INVESTMENT", "invest", 10000, "MONTH", 1, "2025-05-05", ["wealth"]),
+  e("e6", "Life insurance", "DEBIT", "insurance", 30000, "YEAR", 1, "2024-06-13", ["family"]),
+  e("e7", "Car insurance", "DEBIT", "insurance", 17500, "YEAR", 1, "2024-04-20", ["car"]),
+  e("e8", "Streaming", "DEBIT", "subs", 1500, "YEAR", 1, "2024-02-26", ["fun"]),
+  e("e9", "Water purifier service", "DEBIT", "home", 1200, "DAY", 50, daysAgo(40), ["home"]),
+  e("e10", "Pest control", "DEBIT", "home", 2500, "DAY", 90, daysAgo(60), ["home"]),
+  e("e11", "Health check-up", "DEBIT", "insurance", 6000, "MONTH", 6, "2026-09-18", ["family"]),
 ];
 
-const tagMap: Record<string, string[]> = { e1: ["home"], e2: ["card"], e3: ["home", "berhampur"], e4: ["home"], e5: ["wealth"], e6: ["home"], e7: ["family"], e8: ["car"], e9: ["fun"] };
-events.forEach((x) => { x.tags = tagMap[x.id] ?? []; });
-
 const variableBase: Record<string, number> = { e2: 62000, e3: 1700 };
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 let seed = 7;
 const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
 
 export function buildPayments(today = new Date()): Payment[] {
   const out: Payment[] = [];
-  for (let m = -6; m <= 0; m++) {
-    for (const ev of events.filter((x) => x.frequency === "MONTHLY")) {
-      const due = new Date(today.getFullYear(), today.getMonth() + m, ev.dueDay, 12);
+  const from = new Date(today.getFullYear(), today.getMonth() - 6, 1);
+  const to = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23);
+  for (const ev of events) {
+    for (const due of occurrences(ev, from, to)) {
       const rupees = ev.defaultAmountPaise !== null ? ev.defaultAmountPaise / 100
         : Math.round(variableBase[ev.id] * (0.8 + rnd() * 0.5));
       const past = due <= today;
       out.push({ id: `p${out.length}`, eventId: ev.id, title: ev.name, categoryId: ev.categoryId,
-        amountPaise: rupees * 100, dueDate: iso(due), paidDate: past ? iso(due) : null, isEstimate: ev.defaultAmountPaise === null && !past });
+        amountPaise: rupees * 100, dueDate: iso(due), paidDate: past ? iso(due) : null,
+        isEstimate: ev.defaultAmountPaise === null && !past });
     }
   }
-  // one-off expenses
-  out.push({ id: "px1", eventId: null, title: "Car service", categoryId: "home",
-    amountPaise: 850000, dueDate: iso(new Date(today.getFullYear(), today.getMonth() - 2, 12, 12)),
-    paidDate: iso(new Date(today.getFullYear(), today.getMonth() - 2, 12, 12)), method: "UPI" });
+  // one-time expenses (not tied to any recurring item)
+  const oneOff = (id: string, title: string, categoryId: string, rupees: number, dayOffset: number, paid: boolean, tags: string[]) => {
+    const d = iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + dayOffset, 12));
+    out.push({ id, eventId: null, title, categoryId, tags, amountPaise: rupees * 100, dueDate: d, paidDate: paid ? d : null, isEstimate: !paid });
+  };
+  oneOff("o1", "Car service", "home", 8500, -50, true, ["car"]);
+  oneOff("o2", "Friend's wedding gift", "home", 3000, 4, false, ["gift"]);
   return out;
 }

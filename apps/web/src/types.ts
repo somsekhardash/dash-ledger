@@ -1,20 +1,24 @@
-// These types are the draft of the data model: every field the UI needs lives here.
-export type Frequency = "MONTHLY" | "YEARLY" | "WEEKLY" | "CUSTOM";
+// Draft of the data model: every field the UI needs lives here.
 export type Kind = "DEBIT" | "CREDIT" | "INVESTMENT";
+export type Unit = "DAY" | "WEEK" | "MONTH" | "YEAR";
 
 export interface Category { id: string; name: string; color: string }
 
-/** A recurring item (rent, EMI, subscription). Variable bills have no default amount. */
+/** Repeat rule: every `interval` units. Monthly = MONTH/1, quarterly = MONTH/3, every 50 days = DAY/50. */
+export interface Recurrence { unit: Unit; interval: number }
+
+/** A repeating item (EMI, subscription, service plan). One-time expenses are Payments with eventId = null. */
 export interface EventItem {
-  id: string; name: string; kind: Kind; frequency: Frequency; categoryId: string;
+  id: string; name: string; kind: Kind; categoryId: string; tags: string[];
+  recurrence: Recurrence;
+  startDate: string; endDate?: string; // startDate anchors the schedule (first or any past/next due date)
   defaultAmountPaise: number | null; // null = varies each time (cards, electricity)
-  dueDay: number; dueMonth?: number; // dueMonth only for YEARLY (1-12)
-  remindDaysBefore: number; active: boolean; note?: string; tags: string[];
+  remindDaysBefore: number; active: boolean; note?: string;
 }
 
-/** One payment instance. eventId is null for a one-off expense. */
+/** One payment instance. eventId is null for a one-time expense. */
 export interface Payment {
-  id: string; eventId: string | null; title: string; categoryId: string;
+  id: string; eventId: string | null; title: string; categoryId: string; tags?: string[];
   amountPaise: number; dueDate: string; paidDate: string | null; // ISO yyyy-mm-dd
   method?: string; note?: string;
   // amountPaise is an estimate until paid; the DB should keep expected and actual amounts separately.
