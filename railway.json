@@ -1,7 +1,7 @@
 {
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
-    "buildCommand": "npm ci && npm run build -w @dash-ledger/api"
+    "buildCommand": "npm run build -w @dash-ledger/api"
   },
   "deploy": {
     "startCommand": "npm run start -w @dash-ledger/api",
