@@ -22,6 +22,7 @@ export function App() {
   const [adding, setAdding] = useState(false);
   const [paying, setPaying] = useState<Payment | null>(null);
   const [tag, setTag] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const allTags = useMemo(() => [...new Set([...items.flatMap((x) => x.tags), ...payments.flatMap((p) => p.tags ?? [])])].sort(), [items, payments]);
 
   const month = useMemo(() => thisMonth(payments, today), [payments]);
@@ -32,6 +33,11 @@ export function App() {
     setPayments((ps) => ps.map((p) => (p.id === id ? { ...p, amountPaise, paidDate: date, isEstimate: false } : p)));
     setPaying(null);
   };
+  const expected = month.paid + month.due;
+  const ringPct = expected > 0 ? Math.min(month.paid / expected, 1) : 0;
+  const unpaidCount = month.list.filter((p) => !p.paidDate).length;
+  const lastMonth = totals.length > 1 ? totals[totals.length - 2].paid : 0;
+  const delta = lastMonth > 0 ? Math.round(((expected - lastMonth) / lastMonth) * 100) : null;
   const max = Math.max(...totals.map((t) => t.paid), fc[0].total, 1);
   const labels = [...new Set(items.map((x) => recurrenceLabel(x.recurrence)))]
     .sort((a, b) => periodDays(items.find((x) => recurrenceLabel(x.recurrence) === a)!.recurrence) - periodDays(items.find((x) => recurrenceLabel(x.recurrence) === b)!.recurrence));
@@ -42,22 +48,44 @@ export function App() {
       <h1>dash-ledger{supabase && <button className="linkbtn" onClick={() => signOut()}>Sign out</button>}</h1>
       {tab === "home" && (
         <>
-          <div className="grid">
-            <div className="card"><div className="k">Paid</div><div className="v ok">{inr(month.paid)}</div></div>
-            <div className="card"><div className="k">Still due</div><div className="v">{inr(month.due)}</div></div>
-            <div className="card"><div className="k">Next month</div><div className="v">{inr(fc[0].total)}</div></div>
+          <div className="homehead">
+            <div>
+              <div className="k">{today.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })}</div>
+              <div className="monthname">{today.toLocaleDateString("en-IN", { month: "long" })}</div>
+            </div>
+            <button className="primary addbtn" onClick={() => setAdding(true)} aria-label="Add expense">+ Add</button>
           </div>
-          <h2>Due in the next 30 days</h2>
-          <div className="card">
-            {soon.length === 0 && <div className="k">Nothing due. 🎉</div>}
-            {soon.map((p) => (
-              <div className="row" key={p.id}>
-                <div><span className="dot" style={{ background: cat(p.categoryId).color }} />{p.title}{!p.eventId && <span className="chip">one-time</span>}
-                  <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{short(p.dueDate)} · {dayLabel(p.dueDate)}</div></div>
-                <div>{p.isEstimate ? "≈ " : ""}{inr(p.amountPaise)} <button onClick={() => setPaying(p)}>Paid</button></div>
+          <div className="card ringcard">
+            <div className="ring">
+              <svg width="176" height="176" viewBox="0 0 176 176" aria-hidden="true">
+                <circle cx="88" cy="88" r="74" fill="none" stroke="var(--line)" strokeWidth="14" />
+                <circle cx="88" cy="88" r="74" fill="none" stroke="var(--accent)" strokeWidth="14" strokeLinecap="round"
+                  strokeDasharray={`${2 * Math.PI * 74 * ringPct} ${2 * Math.PI * 74}`} transform="rotate(-90 88 88)" />
+              </svg>
+              <div className="ringtxt"><div className="big">{inr(month.paid)}</div><div className="k">paid so far</div></div>
+            </div>
+            <div className="k ringsub">of about <b>{inr(expected)}</b> expected this month</div>
+          </div>
+          <div className="duo">
+            <div className="card"><div className="k">Still to pay</div><div className="v">{inr(month.due)}</div><div className="k">{unpaidCount} {unpaidCount === 1 ? "bill" : "bills"}</div></div>
+            <div className="card"><div className="k">vs last month</div>
+              <div className={`v ${delta !== null && delta > 0 ? "late" : "ok"}`}>{delta === null ? "n/a" : `${delta > 0 ? "+" : ""}${delta}% est.`}</div>
+              <div className="k">{inr(lastMonth)} then</div></div>
+          </div>
+          <div className="sechead"><h2>Next up</h2>{soon.length > 3 && <button className="linkbtn" onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : `See all ${soon.length}`}</button>}</div>
+          {soon.length === 0 && <div className="card k">Nothing due in the next 30 days.</div>}
+          {(showAll ? soon : soon.slice(0, 3)).map((p) => (
+            <div className="card nextrow" key={p.id}>
+              <div className="grow">
+                <div className="t"><span className="dot" style={{ background: cat(p.categoryId).color }} />{p.title}{!p.eventId && <span className="chip">one-time</span>}</div>
+                <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{short(p.dueDate)} · {dayLabel(p.dueDate)}</div>
               </div>
-            ))}
-          </div>
+              <div className="amt">{p.isEstimate ? "≈ " : ""}{inr(p.amountPaise)}{p.isEstimate && <div className="k est">estimate</div>}</div>
+              <button className="paybtn" onClick={() => setPaying(p)} aria-label={`Mark ${p.title} paid`}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+              </button>
+            </div>
+          ))}
           <h2>Last 6 months and forecast</h2>
           <div className="card bars">
             {totals.map((t) => <div className="bar" key={t.key}><i style={{ height: `${(t.paid / max) * 90}px` }} />{monthLabel(t.key)}</div>)}

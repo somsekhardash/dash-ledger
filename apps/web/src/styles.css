@@ -28,3 +28,18 @@ input, select { width:100%; font:inherit; padding:9px; border-radius:10px; borde
 .login h1 { margin:0; font-size:24px; }
 .login button.primary { min-height:48px; padding:0 22px; font-size:16px; margin-top:8px; }
 .linkbtn { float:right; background:none; border:0; color:var(--muted); font-size:13px; cursor:pointer; padding:6px 0 6px 12px; }
+
+/* home: month ring */
+.homehead { display:flex; align-items:center; justify-content:space-between; margin:4px 0 14px; }
+.monthname { font-size:24px; font-weight:700; line-height:1.2; }
+.addbtn { min-height:44px; padding:0 16px; border-radius:12px; font-weight:600; }
+.ringcard { display:flex; flex-direction:column; align-items:center; padding:20px 16px 16px; border-radius:20px; }
+.ring { position:relative; width:176px; height:176px; }
+.ringtxt { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+.big { font-size:26px; font-weight:700; }
+.ringsub { margin-top:12px; text-align:center; font-size:13px; } .ringsub b { color:var(--text); }
+.duo { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; } .duo .card { margin:0; padding:12px 14px; } .duo .v { font-size:18px; }
+.sechead { display:flex; align-items:center; justify-content:space-between; } .sechead .linkbtn { float:none; margin-top:12px; color:var(--accent); font-weight:600; min-height:44px; }
+.nextrow { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+.grow { flex:1; min-width:0; } .nextrow .t { font-weight:600; } .amt { text-align:right; font-weight:600; } .est { color:#b45309; font-weight:500; }
+.paybtn { width:44px; height:44px; padding:0; display:flex; align-items:center; justify-content:center; border-radius:12px; background:color-mix(in srgb,var(--accent) 12%,var(--card)); color:var(--accent); border-color:color-mix(in srgb,var(--accent) 35%,var(--line)); }
