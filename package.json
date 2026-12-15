@@ -1,0 +1,14 @@
+{
+  "name": "dash-ledger",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Personal finance tracker with payment reminders and monthly expense forecasting",
+  "workspaces": ["apps/*"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev:api": "npm run dev -w apps/api",
+    "dev:web": "npm run dev -w apps/web",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}
