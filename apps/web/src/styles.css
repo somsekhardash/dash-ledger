@@ -22,11 +22,3 @@ input, select { width:100%; font:inherit; padding:9px; border-radius:10px; borde
 .calg button { padding:4px 0; min-height:48px; border-radius:10px; font-size:13px; } .calg .sel { outline:2px solid var(--accent); } .calg .tod { font-weight:700; color:var(--accent); }
 .pdot { width:6px; height:6px; border-radius:50%; display:inline-block; margin:1px; } .gdot { width:6px; height:6px; display:inline-block; margin:1px; background:var(--muted); transform:rotate(45deg); }
 .late { color:var(--warn); } .ok { color:var(--ok); }
-
-/* Layout B: calendar first */
-.iconbtn { width:44px; height:44px; padding:0; border-radius:12px; font-size:20px; line-height:1; }
-.calg button { min-height:48px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; border:0; background:transparent; padding:0; }
-.calg .sel { outline:none; background:color-mix(in srgb, var(--accent) 16%, transparent); }
-.fab { position:fixed; bottom:84px; right:max(16px, calc(50% - 224px)); width:56px; height:56px; padding:0; border-radius:50%; border:0; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; box-shadow:0 6px 16px rgba(79,70,229,.35); z-index:5; }
-.nav button { display:flex; flex-direction:column; align-items:center; gap:2px; min-height:52px; font-size:12px; color:var(--muted); background:transparent; }
-.nav .on { color:var(--accent); font-weight:650; }
