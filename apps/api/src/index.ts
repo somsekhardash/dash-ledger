@@ -12,7 +12,7 @@ async function main() {
   const port = Number(process.env.PORT ?? 4000);
   const origins = (process.env.CORS_ORIGINS ?? "http://localhost:5173").split(",").map((o) => o.trim());
 
-  const server = new ApolloServer<Context>({ typeDefs, resolvers });
+  const server = new ApolloServer<Context>({ typeDefs, resolvers, includeStacktraceInErrorResponses: process.env.NODE_ENV === "development" });
   await server.start();
 
   // Plain HTTP health check (used by Railway and uptime monitors)
