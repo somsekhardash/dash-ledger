@@ -59,6 +59,26 @@ export function occurrences(ev: EventItem, from: Date, to: Date): Date[] {
   return out;
 }
 
+export interface CalEntry { title: string; categoryId: string; amountPaise: number | null; status: "paid" | "due" | "planned"; payment?: Payment }
+
+/** Everything on the ledger for one calendar month, keyed by ISO date: real payments plus projected plan dates. */
+export function calendarMonth(items: EventItem[], payments: Payment[], year: number, month: number) {
+  const map: Record<string, CalEntry[]> = {}, seen = new Set<string>();
+  const push = (d: string, e: CalEntry) => { (map[d] ||= []).push(e); };
+  const key = monthKey(new Date(year, month, 1));
+  for (const p of payments.filter((x) => x.dueDate.startsWith(key))) {
+    seen.add(`${p.eventId}|${p.dueDate}`);
+    push(p.dueDate, { title: p.title, categoryId: p.categoryId, amountPaise: p.amountPaise, status: p.paidDate ? "paid" : "due", payment: p });
+  }
+  for (const ev of items.filter((x) => x.active)) {
+    for (const d of occurrences(ev, new Date(year, month, 1), new Date(year, month + 1, 0, 23, 59))) {
+      if (seen.has(`${ev.id}|${iso(d)}`)) continue;
+      push(iso(d), { title: ev.name, categoryId: ev.categoryId, amountPaise: ev.defaultAmountPaise ?? typicalAmount(payments, ev.id), status: "planned" });
+    }
+  }
+  return map;
+}
+
 export const nextDue = (ev: EventItem, today: Date) =>
   occurrences(ev, new Date(today.getFullYear(), today.getMonth(), today.getDate()), new Date(today.getFullYear() + 3, 0, 1))[0];
 

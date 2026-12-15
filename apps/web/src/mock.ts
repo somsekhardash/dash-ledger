@@ -1,4 +1,4 @@
-import type { Category, EventItem, Payment, Unit } from "./types";
+import type { Category, EventItem, GoogleEvent, Payment, Unit } from "./types";
 import { iso, occurrences } from "./selectors";
 
 export const categories: Category[] = [
@@ -60,4 +60,14 @@ export function buildPayments(today = new Date()): Payment[] {
   oneOff("o1", "Car service", "home", 8500, -50, true, ["car"]);
   oneOff("o2", "Friend's wedding gift", "home", 3000, 4, false, ["gift"]);
   return out;
+}
+
+/** Fictional stand-in for events fetched from the Google Calendar API. */
+export function googleEvents(today = new Date()): GoogleEvent[] {
+  const d = (n: number) => iso(new Date(today.getFullYear(), today.getMonth(), today.getDate() + n, 12));
+  return [
+    { id: "g1", title: "Dentist", date: d(2), time: "17:00" }, { id: "g2", title: "Dinner with friends", date: d(6), time: "20:00" },
+    { id: "g3", title: "Team offsite", date: d(11) }, { id: "g4", title: "Parents' anniversary", date: d(20) },
+    { id: "g5", title: "Flight to Bhubaneswar", date: d(35), time: "07:30" },
+  ];
 }

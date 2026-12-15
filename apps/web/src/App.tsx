@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
-import { buildPayments, categories, events as seedEvents } from "./mock";
-import { forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, recurrenceLabel, thisMonth, typicalAmount, upcoming } from "./selectors";
+import { buildPayments, categories, events as seedEvents, googleEvents } from "./mock";
+import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, recurrenceLabel, thisMonth, typicalAmount, upcoming } from "./selectors";
 import type { EventItem, Payment, Recurrence } from "./types";
 import "./styles.css";
 
-type Tab = "home" | "items" | "forecast";
+type Tab = "home" | "calendar" | "items" | "forecast";
 const today = new Date();
 const cat = (id: string) => categories.find((c) => c.id === id)!;
 const short = (d: Date | string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
@@ -63,6 +63,8 @@ export function App() {
           </div>
         </>
       )}
+
+      {tab === "calendar" && <CalendarView items={items} payments={payments} onPay={setPaying} />}
 
       {tab === "items" && (
         <>
@@ -124,8 +126,8 @@ export function App() {
         onSaveItem={(x) => { setItems((i) => [...i, x]); setAdding(false); }}
         onSaveOnce={(p) => { setPayments((ps) => [...ps, p]); setAdding(false); }} />}
       <nav className="nav">
-        {(["home", "items", "forecast"] as Tab[]).map((t) => (
-          <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "home" ? "Home" : t === "items" ? "Plans" : "Forecast"}</button>
+        {(["home", "calendar", "items", "forecast"] as Tab[]).map((t) => (
+          <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "home" ? "Home" : t === "calendar" ? "Calendar" : t === "items" ? "Plans" : "Forecast"}</button>
         ))}
       </nav>
     </div>
@@ -188,5 +190,55 @@ function PaySheet({ p, typical, onSave, onClose }: { p: Payment; typical: number
         <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date)}>Confirm</button>
       </div>
     </div>
+  );
+}
+
+function CalendarView({ items, payments, onPay }: { items: EventItem[]; payments: Payment[]; onPay: (p: Payment) => void }) {
+  const [cursor, setCursor] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
+  const [sel, setSel] = useState(iso(today));
+  const [showG, setShowG] = useState(true);
+  const y = cursor.getFullYear(), m = cursor.getMonth();
+  const map = useMemo(() => calendarMonth(items, payments, y, m), [items, payments, y, m]);
+  const g = useMemo(() => googleEvents(today), []);
+  const cells = [...Array(new Date(y, m, 1).getDay()).fill(null), ...Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, i) => i + 1)];
+  const key = (d: number) => iso(new Date(y, m, d, 12));
+  const monthTotal = Object.values(map).flat().reduce((s, e) => s + (e.amountPaise ?? 0), 0);
+  const dayEntries = map[sel] ?? [], dayG = showG ? g.filter((e) => e.date === sel) : [];
+  const move = (n: number) => setCursor(new Date(y, m + n, 1));
+  return (
+    <>
+      <div className="row" style={{ border: 0 }}>
+        <button onClick={() => move(-1)}>‹</button>
+        <div style={{ textAlign: "center" }}><b>{cursor.toLocaleString("en-IN", { month: "long", year: "numeric" })}</b><div className="k">Ledger total {inr(monthTotal)}</div></div>
+        <button onClick={() => move(1)}>›</button>
+      </div>
+      <div className="card">
+        <div className="calg">
+          {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <div key={i}>{d}</div>)}
+          {cells.map((d, i) => d === null ? <div key={i} /> : (
+            <button key={i} className={`${key(d) === sel ? "sel" : ""} ${key(d) === iso(today) ? "tod" : ""}`} onClick={() => setSel(key(d))}>
+              {d}<div>
+                {(map[key(d)] ?? []).slice(0, 3).map((e, j) => <span key={j} className="pdot" style={{ background: cat(e.categoryId).color, opacity: e.status === "paid" ? 0.35 : 1 }} />)}
+                {showG && g.some((e) => e.date === key(d)) && <span className="gdot" />}
+              </div>
+            </button>
+          ))}
+        </div>
+        <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input type="checkbox" style={{ width: "auto" }} checked={showG} onChange={(e) => setShowG(e.target.checked)} />Show Google Calendar events (◆, mock data)
+        </label>
+      </div>
+      <h2>{short(sel)}</h2>
+      <div className="card">
+        {dayEntries.length + dayG.length === 0 && <div className="k">Nothing on this day.</div>}
+        {dayEntries.map((e, i) => (
+          <div className="row" key={i}>
+            <div><span className="dot" style={{ background: cat(e.categoryId).color }} />{e.title}<div className="k">{e.status === "paid" ? "paid" : e.status === "due" ? dayLabel(sel) : "planned"}</div></div>
+            <div>{e.amountPaise === null ? <span className="k">varies</span> : inr(e.amountPaise)} {e.status === "due" && e.payment && <button onClick={() => onPay(e.payment!)}>Paid</button>}</div>
+          </div>
+        ))}
+        {dayG.map((e) => <div className="row" key={e.id}><div>◆ {e.title}<div className="k">Google Calendar{e.time ? ` · ${e.time}` : ""}</div></div></div>)}
+      </div>
+    </>
   );
 }

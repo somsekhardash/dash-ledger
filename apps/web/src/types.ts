@@ -24,3 +24,6 @@ export interface Payment {
   // amountPaise is an estimate until paid; the DB should keep expected and actual amounts separately.
   isEstimate?: boolean;
 }
+
+/** An event read from Google Calendar (read-only overlay). */
+export interface GoogleEvent { id: string; title: string; date: string; time?: string }

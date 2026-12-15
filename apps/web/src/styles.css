@@ -18,4 +18,7 @@ button.primary { background:var(--accent); color:#fff; border-color:var(--accent
 label { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
 input, select { width:100%; font:inherit; padding:9px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
 .chip { display:inline-block; font-size:11px; padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); margin:4px 4px 0 0; cursor:pointer; } .chip.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+.calg { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center; font-size:12px; color:var(--muted); }
+.calg button { padding:4px 0; min-height:48px; border-radius:10px; font-size:13px; } .calg .sel { outline:2px solid var(--accent); } .calg .tod { font-weight:700; color:var(--accent); }
+.pdot { width:6px; height:6px; border-radius:50%; display:inline-block; margin:1px; } .gdot { width:6px; height:6px; display:inline-block; margin:1px; background:var(--muted); transform:rotate(45deg); }
 .late { color:var(--warn); } .ok { color:var(--ok); }
