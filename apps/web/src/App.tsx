@@ -1,3 +1,5 @@
+import { signOut } from "./Auth";
+import { supabase } from "./supabase";
 import { useMemo, useState } from "react";
 import { buildPayments, categories, events as seedEvents, googleEvents } from "./mock";
 import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, recurrenceLabel, thisMonth, typicalAmount, upcoming } from "./selectors";
@@ -37,7 +39,7 @@ export function App() {
 
   return (
     <div className="app">
-      <h1>dash-ledger</h1>
+      <h1>dash-ledger{supabase && <button className="linkbtn" onClick={() => signOut()}>Sign out</button>}</h1>
       {tab === "home" && (
         <>
           <div className="grid">

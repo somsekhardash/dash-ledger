@@ -22,3 +22,9 @@ input, select { width:100%; font:inherit; padding:9px; border-radius:10px; borde
 .calg button { padding:4px 0; min-height:48px; border-radius:10px; font-size:13px; } .calg .sel { outline:2px solid var(--accent); } .calg .tod { font-weight:700; color:var(--accent); }
 .pdot { width:6px; height:6px; border-radius:50%; display:inline-block; margin:1px; } .gdot { width:6px; height:6px; display:inline-block; margin:1px; background:var(--muted); transform:rotate(45deg); }
 .late { color:var(--warn); } .ok { color:var(--ok); }
+
+/* sign-in */
+.login { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:24px; text-align:center; }
+.login h1 { margin:0; font-size:24px; }
+.login button.primary { min-height:48px; padding:0 22px; font-size:16px; margin-top:8px; }
+.linkbtn { float:right; background:none; border:0; color:var(--muted); font-size:13px; cursor:pointer; padding:6px 0 6px 12px; }
