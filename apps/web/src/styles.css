@@ -43,3 +43,7 @@ input, select { width:100%; font:inherit; padding:9px; border-radius:10px; borde
 .nextrow { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
 .grow { flex:1; min-width:0; } .nextrow .t { font-weight:600; } .amt { text-align:right; font-weight:600; } .est { color:#b45309; font-weight:500; }
 .paybtn { width:44px; height:44px; padding:0; display:flex; align-items:center; justify-content:center; border-radius:12px; background:color-mix(in srgb,var(--accent) 12%,var(--card)); color:var(--accent); border-color:color-mix(in srgb,var(--accent) 35%,var(--line)); }
+
+/* calendar legend */
+.legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:12px; padding-top:10px; border-top:1px solid var(--line); font-size:12px; color:var(--muted); }
+.legend span { display:inline-flex; align-items:center; gap:4px; } .legend i { margin:0; }

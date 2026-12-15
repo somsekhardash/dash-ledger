@@ -254,6 +254,11 @@ function CalendarView({ items, payments, onPay }: { items: EventItem[]; payments
             </button>
           ))}
         </div>
+        <div className="legend" aria-label="Calendar legend">
+          {categories.map((c) => <span key={c.id}><i className="pdot" style={{ background: c.color }} />{c.name}</span>)}
+          <span><i className="pdot" style={{ background: "var(--muted)", opacity: 0.35 }} />Faded = already paid</span>
+          {showG && <span><i className="gdot" />Google Calendar event</span>}
+        </div>
         <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <input type="checkbox" style={{ width: "auto" }} checked={showG} onChange={(e) => setShowG(e.target.checked)} />Show Google Calendar events (◆, mock data)
         </label>
