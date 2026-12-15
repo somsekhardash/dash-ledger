@@ -43,6 +43,7 @@ docs/     Architecture and design notes
 5. Frontend: login, dashboard, add and edit payments
 6. Push notifications and daily job
 7. Forecasting
+8. Google Calendar: read first, then write (due dates and reminders as calendar events)
 
 ## Security
 

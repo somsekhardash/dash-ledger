@@ -109,6 +109,15 @@ erDiagram
 3. **CDN:** static assets are cached by Vercel by default.
 4. **Not used:** Redis or an in-memory cache in the API.
 
+## Google Calendar integration (planned)
+
+- **Phase 1 (read):** show Google Calendar events next to ledger due dates in the Calendar tab. Scope `calendar.readonly`, requested at Google login through Supabase Auth.
+- **Phase 2 (write, wanted in future):** write payment due dates and reminders into the user's Google Calendar as events. Needs the `calendar.events` scope.
+  - Store the Google event id on each payment or plan (`google_event_id`) so edits and "paid" updates change the same event instead of creating duplicates.
+  - Recurring plans can map to one recurring Google event, or to individual events per payment (decide when building).
+  - Request the write scope only when the user turns the feature on, and keep the refresh token server-side, encrypted.
+- Calendar events are read live and are not stored in our database.
+
 ## Deploy pipeline
 
 Push to `main` on GitHub: Vercel builds `apps/web`, Railway builds `apps/api`. The daily job lives in `.github/workflows/` and runs `apps/jobs` on a schedule.
