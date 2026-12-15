@@ -4,7 +4,7 @@ import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, 
 import type { EventItem, Payment, Recurrence } from "./types";
 import "./styles.css";
 
-type Tab = "home" | "calendar" | "items" | "forecast";
+type Tab = "calendar" | "items" | "insights";
 const today = new Date();
 const cat = (id: string) => categories.find((c) => c.id === id)!;
 const short = (d: Date | string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
@@ -14,7 +14,7 @@ const dayLabel = (d: string) => {
 };
 
 export function App() {
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTab] = useState<Tab>("calendar");
   const [payments, setPayments] = useState<Payment[]>(() => buildPayments(today));
   const [items, setItems] = useState<EventItem[]>(seedEvents);
   const [adding, setAdding] = useState(false);
@@ -37,8 +37,8 @@ export function App() {
 
   return (
     <div className="app">
-      <h1>dash-ledger</h1>
-      {tab === "home" && (
+      {tab !== "calendar" && <h1>{tab === "items" ? "Plans" : "Insights"}</h1>}
+      {tab === "insights" && (
         <>
           <div className="grid">
             <div className="card"><div className="k">Paid</div><div className="v ok">{inr(month.paid)}</div></div>
@@ -100,7 +100,7 @@ export function App() {
         </>
       )}
 
-      {tab === "forecast" && (
+      {tab === "insights" && (
         <>
           <h2>Next 3 months</h2>
           {fc.map((m) => (
@@ -125,9 +125,19 @@ export function App() {
       {adding && <AddSheet onClose={() => setAdding(false)}
         onSaveItem={(x) => { setItems((i) => [...i, x]); setAdding(false); }}
         onSaveOnce={(p) => { setPayments((ps) => [...ps, p]); setAdding(false); }} />}
+      {tab === "calendar" && !adding && !paying && (
+        <button className="fab" aria-label="Add expense or plan" onClick={() => setAdding(true)}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+      )}
       <nav className="nav">
-        {(["home", "calendar", "items", "forecast"] as Tab[]).map((t) => (
-          <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "home" ? "Home" : t === "calendar" ? "Calendar" : t === "items" ? "Plans" : "Forecast"}</button>
+        {([["calendar", "Calendar", "M4 7a2 2 0 012-2h12a2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2zM4 10h16M9 3v4M15 3v4"],
+          ["items", "Plans", "M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01"],
+          ["insights", "Insights", "M5 20V10M12 20V4M19 20v-7"]] as [Tab, string, string][]).map(([t, label, d]) => (
+          <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)} aria-current={tab === t ? "page" : undefined}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+            {label}
+          </button>
         ))}
       </nav>
     </div>
@@ -208,15 +218,15 @@ function CalendarView({ items, payments, onPay }: { items: EventItem[]; payments
   return (
     <>
       <div className="row" style={{ border: 0 }}>
-        <button onClick={() => move(-1)}>‹</button>
-        <div style={{ textAlign: "center" }}><b>{cursor.toLocaleString("en-IN", { month: "long", year: "numeric" })}</b><div className="k">Ledger total {inr(monthTotal)}</div></div>
-        <button onClick={() => move(1)}>›</button>
+        <button className="iconbtn" aria-label="Previous month" onClick={() => move(-1)}>‹</button>
+        <div style={{ textAlign: "center" }}><b style={{ fontSize: 18 }}>{cursor.toLocaleString("en-IN", { month: "long", year: "numeric" })}</b><div className="k">{inr(monthTotal)} on the ledger{showG ? ` · ${g.filter((e) => e.date.startsWith(iso(cursor).slice(0, 7))).length} Google events` : ""}</div></div>
+        <button className="iconbtn" aria-label="Next month" onClick={() => move(1)}>›</button>
       </div>
       <div className="card">
         <div className="calg">
           {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <div key={i}>{d}</div>)}
           {cells.map((d, i) => d === null ? <div key={i} /> : (
-            <button key={i} className={`${key(d) === sel ? "sel" : ""} ${key(d) === iso(today) ? "tod" : ""}`} onClick={() => setSel(key(d))}>
+            <button key={i} aria-label={`${d} ${cursor.toLocaleString("en-IN", { month: "long" })}`} className={`${key(d) === sel ? "sel" : ""} ${key(d) === iso(today) ? "tod" : ""}`} onClick={() => setSel(key(d))}>
               {d}<div>
                 {(map[key(d)] ?? []).slice(0, 3).map((e, j) => <span key={j} className="pdot" style={{ background: cat(e.categoryId).color, opacity: e.status === "paid" ? 0.35 : 1 }} />)}
                 {showG && g.some((e) => e.date === key(d)) && <span className="gdot" />}
@@ -228,7 +238,7 @@ function CalendarView({ items, payments, onPay }: { items: EventItem[]; payments
           <input type="checkbox" style={{ width: "auto" }} checked={showG} onChange={(e) => setShowG(e.target.checked)} />Show Google Calendar events (◆, mock data)
         </label>
       </div>
-      <h2>{short(sel)}</h2>
+      <h2>{new Date(`${sel}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })}</h2>
       <div className="card">
         {dayEntries.length + dayG.length === 0 && <div className="k">Nothing on this day.</div>}
         {dayEntries.map((e, i) => (
