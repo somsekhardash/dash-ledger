@@ -45,6 +45,7 @@ export function useLedger() {
     const d = await gql<any>(`mutation($id: ID!, $a: Float!, $d: String!) { markPaid(id: $id, amountPaise: $a, paidDate: $d) { ${PAY} } }`,
       { id, a: amountPaise, d: paidDate });
     setPayments((ps) => ps.map((p) => (p.id === id ? toPayment(d.markPaid) : p)));
+    await load(); // the API opens the next bill of a repeating plan
   };
 
   const addItem = async (x: EventItem) => {

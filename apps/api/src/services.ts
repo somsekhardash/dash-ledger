@@ -159,3 +159,46 @@ export async function deletePayment(userId: string, id: string) {
   const { count } = await prisma.payment.deleteMany({ where: { id, userId } });
   return count > 0;
 }
+
+// ---- schedule: keep exactly one open (unpaid) payment per active repeating plan
+type Unit = "DAY" | "WEEK" | "MONTH" | "YEAR";
+const nthDue = (start: Date, unit: Unit, interval: number, n: number): Date => {
+  if (unit === "DAY" || unit === "WEEK") return new Date(start.getTime() + n * (unit === "DAY" ? 1 : 7) * interval * 864e5);
+  const months = (unit === "MONTH" ? 1 : 12) * interval * n;
+  const y = start.getUTCFullYear(), m = start.getUTCMonth() + months;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(start.getUTCDate(), last)));
+};
+
+const running = new Map<string, Promise<void>>();
+export function ensureUpcoming(userId: string): Promise<void> {
+  const busy = running.get(userId);
+  if (busy) return busy;
+  const job = (async () => {
+    const now = new Date();
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const events = await prisma.event.findMany({
+      where: { userId, active: true },
+      include: { payments: { select: { dueDate: true, paidDate: true, amountPaise: true }, orderBy: { dueDate: "desc" } } },
+    });
+    const rows: Prisma.PaymentCreateManyInput[] = [];
+    for (const ev of events) {
+      if (ev.payments.some((p) => p.paidDate === null && p.dueDate >= monthStart)) continue; // already has a current or upcoming open bill
+      const latest = ev.payments[0]?.dueDate;
+      let due: Date | null = null;
+      for (let n = 0; n < 5000; n++) {
+        const d = nthDue(ev.startDate, ev.recurrenceUnit, ev.recurrenceInterval, n);
+        if (ev.endDate && d > ev.endDate) break;
+        if (d >= monthStart && (!latest || d > latest)) { due = d; break; }
+      }
+      if (!due) continue;
+      const paid = ev.payments.filter((p) => p.paidDate && p.amountPaise).slice(0, 3);
+      const typical = paid.length ? BigInt(Math.round(paid.reduce((s, p) => s + Number(p.amountPaise), 0) / paid.length)) : null;
+      rows.push({ userId, eventId: ev.id, categoryId: ev.categoryId, title: ev.name, tags: ev.tags, dueDate: due,
+        expectedAmountPaise: ev.defaultAmountPaise ?? typical });
+    }
+    if (rows.length) await prisma.payment.createMany({ data: rows });
+  })().finally(() => running.delete(userId));
+  running.set(userId, job);
+  return job;
+}

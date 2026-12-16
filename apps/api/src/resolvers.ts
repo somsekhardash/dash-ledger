@@ -20,8 +20,11 @@ export const resolvers = {
     },
     categories: async (_: unknown, __: unknown, ctx: Context) => svc.listCategories(need(ctx).id),
     events: async (_: unknown, __: unknown, ctx: Context) => (await svc.listEvents(need(ctx).id)).map(svc.eventOut),
-    payments: async (_: unknown, a: { from?: string | null; to?: string | null }, ctx: Context) =>
-      (await svc.listPayments(need(ctx).id, a.from, a.to)).map(svc.paymentOut),
+    payments: async (_: unknown, a: { from?: string | null; to?: string | null }, ctx: Context) => {
+      const uid = need(ctx).id;
+      await svc.ensureUpcoming(uid);
+      return (await svc.listPayments(uid, a.from, a.to)).map(svc.paymentOut);
+    },
   },
   Mutation: {
     createCategory: (_: unknown, a: { name: string; color?: string | null }, ctx: Context) => svc.createCategory(need(ctx).id, a.name, a.color),
