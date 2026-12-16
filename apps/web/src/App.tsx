@@ -101,8 +101,8 @@ export function App() {
           ))}
           <h2>Last 6 months and forecast</h2>
           <div className="card bars">
-            {totals.map((t) => <div className="bar" key={t.key}><i style={{ height: `${(t.paid / max) * 90}px` }} />{monthLabel(t.key)}</div>)}
-            <div className="bar f"><i style={{ height: `${(fc[0].total / max) * 90}px` }} />{monthLabel(fc[0].key)}</div>
+            {totals.map((t) => <Bar key={t.key} label={monthLabel(t.key)} value={t.paid} max={max} />)}
+            <Bar label={monthLabel(fc[0].key)} value={fc[0].total} max={max} forecast />
           </div>
         </>
       )}
@@ -173,6 +173,16 @@ export function App() {
           <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "home" ? "Home" : t === "calendar" ? "Calendar" : t === "items" ? "Plans" : "Forecast"}</button>
         ))}
       </nav>
+    </div>
+  );
+}
+
+function Bar({ label, value, max, forecast }: { label: string; value: number; max: number; forecast?: boolean }) {
+  const pct = value > 0 ? Math.max((value / max) * 100, 3) : 0;
+  return (
+    <div className={`bar${forecast ? " f" : ""}`} title={`${label}: ${inr(value)}${forecast ? " (forecast)" : ""}`}>
+      <div className="track"><i style={{ height: `${pct}%` }} /></div>
+      <span>{label}</span>
     </div>
   );
 }
