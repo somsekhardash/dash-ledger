@@ -17,22 +17,47 @@ export function useSession() {
 export const signOut = () => supabase?.auth.signOut();
 
 function Login() {
-  const [error, setError] = useState("");
-  const go = async () => {
-    const { error } = await supabase!.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: window.location.origin },
-    });
-    if (error) setError(error.message);
+  const [mode, setMode] = useState<"in" | "up">("in");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setMsg("");
+    const auth = supabase!.auth;
+    const { data, error } =
+      mode === "in"
+        ? await auth.signInWithPassword({ email, password })
+        : await auth.signUp({ email, password });
+    setBusy(false);
+    if (error) return setMsg(error.message);
+    if (mode === "up" && !data.session)
+      setMsg("Account created. Check your email to confirm it, then sign in.");
   };
+
   return (
-    <div className="login">
+    <form className="login" onSubmit={submit}>
       <img src="/icon-192.png" width={72} height={72} alt="" />
       <h1>dash-ledger</h1>
       <p className="muted">Bills, plans and a monthly forecast in one place.</p>
-      <button className="primary" onClick={go}>Continue with Google</button>
-      {error && <p role="alert" className="muted">{error}</p>}
-    </div>
+      <input type="email" required autoComplete="email" placeholder="Email"
+        value={email} onChange={(e) => setEmail(e.target.value)} />
+      <input type="password" required minLength={8}
+        autoComplete={mode === "in" ? "current-password" : "new-password"}
+        placeholder="Password (8+ characters)"
+        value={password} onChange={(e) => setPassword(e.target.value)} />
+      <button className="primary" disabled={busy}>
+        {mode === "in" ? "Sign in" : "Create account"}
+      </button>
+      <button type="button" className="linkbtn"
+        onClick={() => { setMode(mode === "in" ? "up" : "in"); setMsg(""); }}>
+        {mode === "in" ? "First time? Create an account" : "Have an account? Sign in"}
+      </button>
+      {msg && <p role="alert" className="muted">{msg}</p>}
+    </form>
   );
 }
 
