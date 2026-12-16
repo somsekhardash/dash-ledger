@@ -1,14 +1,18 @@
 import { signOut } from "./Auth";
 import { supabase } from "./supabase";
 import { useMemo, useState } from "react";
-import { buildPayments, categories, events as seedEvents, googleEvents } from "./mock";
+import { googleEvents } from "./mock";
+import { useLedger } from "./useLedger";
+import type { Category } from "./types";
 import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, recurrenceLabel, thisMonth, typicalAmount, upcoming } from "./selectors";
 import type { EventItem, Payment, Recurrence } from "./types";
 import "./styles.css";
 
 type Tab = "home" | "calendar" | "items" | "forecast";
 const today = new Date();
-const cat = (id: string) => categories.find((c) => c.id === id)!;
+let catList: Category[] = [];
+const getCats = () => catList;
+const cat = (id: string): Category => catList.find((c) => c.id === id) ?? { id: "", name: "Other", color: "#94a3b8" };
 const short = (d: Date | string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const dayLabel = (d: string) => {
   const n = Math.round((new Date(d).getTime() - today.getTime()) / 864e5);
@@ -17,8 +21,9 @@ const dayLabel = (d: string) => {
 
 export function App() {
   const [tab, setTab] = useState<Tab>("home");
-  const [payments, setPayments] = useState<Payment[]>(() => buildPayments(today));
-  const [items, setItems] = useState<EventItem[]>(seedEvents);
+  const L = useLedger();
+  catList = L.cats;
+  const { items, payments } = L;
   const [adding, setAdding] = useState(false);
   const [paying, setPaying] = useState<Payment | null>(null);
   const [tag, setTag] = useState<string | null>(null);
@@ -29,9 +34,10 @@ export function App() {
   const totals = useMemo(() => monthlyTotals(payments, today), [payments]);
   const fc = useMemo(() => forecast(items, payments, today), [items, payments]);
   const soon = useMemo(() => upcoming(payments, today), [payments]);
-  const pay = (id: string, amountPaise: number, date: string) => {
-    setPayments((ps) => ps.map((p) => (p.id === id ? { ...p, amountPaise, paidDate: date, isEstimate: false } : p)));
-    setPaying(null);
+  const [saveError, setSaveError] = useState("");
+  const pay = async (id: string, amountPaise: number, date: string) => {
+    try { setSaveError(""); await L.pay(id, amountPaise, date); setPaying(null); }
+    catch (e) { setSaveError((e as Error).message); }
   };
   const expected = month.paid + month.due;
   const ringPct = expected > 0 ? Math.min(month.paid / expected, 1) : 0;
@@ -43,8 +49,15 @@ export function App() {
     .sort((a, b) => periodDays(items.find((x) => recurrenceLabel(x.recurrence) === a)!.recurrence) - periodDays(items.find((x) => recurrenceLabel(x.recurrence) === b)!.recurrence));
   const oneTime = payments.filter((p) => !p.eventId && (!tag || p.tags?.includes(tag))).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
 
+  if (L.loading) return <div className="app"><p className="muted">Loading your ledger…</p></div>;
+  if (L.error) return (
+    <div className="app"><div className="card"><b>Couldn't load your data</b><div className="k">{L.error}</div>
+      <div className="row" style={{ border: 0 }}><button className="primary" onClick={() => { location.reload(); }}>Retry</button>{supabase && <button onClick={() => signOut()}>Sign out</button>}</div></div></div>
+  );
+
   return (
     <div className="app">
+      {saveError && <div className="card" role="alert"><div className="k">Couldn't save: {saveError}</div></div>}
       <h1>dash-ledger{supabase && <button className="linkbtn" onClick={() => signOut()}>Sign out</button>}</h1>
       {tab === "home" && (
         <>
@@ -143,7 +156,7 @@ export function App() {
           ))}
           <h2>This month by category</h2>
           <div className="card">
-            {categories.map((c) => ({ c, sum: month.list.filter((p) => p.categoryId === c.id).reduce((s, p) => s + p.amountPaise, 0) }))
+            {getCats().map((c) => ({ c, sum: month.list.filter((p) => p.categoryId === c.id).reduce((s, p) => s + p.amountPaise, 0) }))
               .filter((x) => x.sum > 0).sort((a, b) => b.sum - a.sum).map(({ c, sum }) => (
                 <div className="row" key={c.id}><span><span className="dot" style={{ background: c.color }} />{c.name}</span><span>{inr(sum)}</span></div>
               ))}
@@ -153,8 +166,8 @@ export function App() {
 
       {paying && <PaySheet p={paying} typical={typicalAmount(payments, paying.eventId)} onClose={() => setPaying(null)} onSave={pay} />}
       {adding && <AddSheet onClose={() => setAdding(false)}
-        onSaveItem={(x) => { setItems((i) => [...i, x]); setAdding(false); }}
-        onSaveOnce={(p) => { setPayments((ps) => [...ps, p]); setAdding(false); }} />}
+        onSaveItem={async (x) => { try { setSaveError(""); await L.addItem(x); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }}
+        onSaveOnce={async (p) => { try { setSaveError(""); await L.addOnce(p); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }} />}
       <nav className="nav">
         {(["home", "calendar", "items", "forecast"] as Tab[]).map((t) => (
           <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "home" ? "Home" : t === "calendar" ? "Calendar" : t === "items" ? "Plans" : "Forecast"}</button>
@@ -170,7 +183,7 @@ const presets: Record<string, Recurrence | null> = {
 };
 
 function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventItem) => void; onSaveOnce: (p: Payment) => void; onClose: () => void }) {
-  const [f, setF] = useState({ name: "", amount: "", repeat: "MONTHLY", n: "50", unit: "DAY", date: iso(today), categoryId: "home", remind: "3", tags: "" });
+  const [f, setF] = useState({ name: "", amount: "", repeat: "MONTHLY", n: "50", unit: "DAY", date: iso(today), categoryId: getCats()[0]?.id ?? "", remind: "3", tags: "" });
   const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
   const tags = f.tags.split(",").map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean);
   const save = () => {
@@ -197,7 +210,7 @@ function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventIt
       </div>}
       <label>{f.repeat === "ONCE" ? "Due date" : "Next due date"}</label><input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} />
       <label>Category</label>
-      <select value={f.categoryId} onChange={(e) => set("categoryId", e.target.value)}>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+      <select value={f.categoryId} onChange={(e) => set("categoryId", e.target.value)}>{getCats().map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <label>Tags (comma separated)</label><input value={f.tags} onChange={(e) => set("tags", e.target.value)} placeholder="home, car" />
       {f.repeat !== "ONCE" && <><label>Remind me (days before)</label><input inputMode="numeric" value={f.remind} onChange={(e) => set("remind", e.target.value)} /></>}
       <div className="row" style={{ border: 0 }}><button onClick={onClose}>Cancel</button><button className="primary" disabled={!f.name || !f.date} onClick={save}>Save</button></div>
@@ -255,7 +268,7 @@ function CalendarView({ items, payments, onPay }: { items: EventItem[]; payments
           ))}
         </div>
         <div className="legend" aria-label="Calendar legend">
-          {categories.map((c) => <span key={c.id}><i className="pdot" style={{ background: c.color }} />{c.name}</span>)}
+          {getCats().map((c) => <span key={c.id}><i className="pdot" style={{ background: c.color }} />{c.name}</span>)}
           <span><i className="pdot" style={{ background: "var(--muted)", opacity: 0.35 }} />Faded = already paid</span>
           {showG && <span><i className="gdot" />Google Calendar event</span>}
         </div>
