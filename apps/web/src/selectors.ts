@@ -7,20 +7,47 @@ const ym = (iso: string) => iso.slice(0, 7);
 export const monthLabel = (key: string) =>
   new Date(`${key}-01T12:00:00`).toLocaleString("en-IN", { month: "short" });
 
-export function monthlyTotals(payments: Payment[], today: Date, count = 6) {
+/**
+ * Credit cards. A card bill is a settlement, so it counts as spending only for what was NOT already
+ * tracked as an item charged to that card ("other card spending"). Cash going out counts the whole bill.
+ */
+export function ledgerView(items: EventItem[], payments: Payment[]) {
+  const cardIds = new Set(items.filter((i) => i.isCardBill).map((i) => i.id));
+  const isBill = (p: Payment) => !!p.eventId && cardIds.has(p.eventId);
+  const charged = new Map<string, number>();
+  for (const p of payments) if (p.cardPaymentId) charged.set(p.cardPaymentId, (charged.get(p.cardPaymentId) ?? 0) + p.amountPaise);
+  const chargedTo = (id: string) => charged.get(id) ?? 0;
+  /** Typical untracked part of a card bill: average of (total minus tracked items) over the last 3 paid bills. */
+  const typicalOther = (eventId: string | null): number | null => {
+    const last = payments.filter((p) => p.eventId === eventId && p.paidDate).sort((a, b) => b.dueDate.localeCompare(a.dueDate)).slice(0, 3);
+    return last.length ? Math.round(last.reduce((s, p) => s + Math.max(0, p.amountPaise - chargedTo(p.id)), 0) / last.length) : null;
+  };
+  const other = (p: Payment) => p.paidDate ? Math.max(0, p.amountPaise - chargedTo(p.id))
+    : (typicalOther(p.eventId) ?? Math.max(0, p.amountPaise - chargedTo(p.id)));
+  /** What this payment adds to spending. */
+  const spend = (p: Payment) => (isBill(p) ? other(p) : p.amountPaise);
+  /** What still has to leave your bank for this payment (0 once paid). */
+  const cash = (p: Payment) => (p.paidDate ? 0 : isBill(p) ? chargedTo(p.id) + other(p) : p.amountPaise);
+  const cards = items.filter((i) => i.isCardBill && i.active);
+  return { cardIds, isBill, chargedTo, typicalOther, spend, cash, cards };
+}
+export type LedgerView = ReturnType<typeof ledgerView>;
+
+export function monthlyTotals(payments: Payment[], today: Date, v: LedgerView, count = 6) {
   return Array.from({ length: count }, (_, i) => {
     const key = monthKey(new Date(today.getFullYear(), today.getMonth() - (count - 1 - i), 1));
-    const paid = payments.filter((p) => p.paidDate && ym(p.dueDate) === key).reduce((s, p) => s + p.amountPaise, 0);
+    const paid = payments.filter((p) => p.paidDate && ym(p.dueDate) === key).reduce((s, p) => s + v.spend(p), 0);
     return { key, paid };
   });
 }
 
-export function thisMonth(payments: Payment[], today: Date) {
+export function thisMonth(payments: Payment[], today: Date, v: LedgerView) {
   const key = monthKey(today);
   const list = payments.filter((p) => ym(p.dueDate) === key);
-  const paid = list.filter((p) => p.paidDate).reduce((s, p) => s + p.amountPaise, 0);
-  const due = list.filter((p) => !p.paidDate).reduce((s, p) => s + p.amountPaise, 0);
-  return { paid, due, list };
+  const paid = list.filter((p) => p.paidDate).reduce((s, p) => s + v.spend(p), 0);
+  const expected = list.reduce((s, p) => s + v.spend(p), 0);
+  const due = list.reduce((s, p) => s + v.cash(p), 0); // cash still to go out this month
+  return { paid, due, expected, list };
 }
 
 /** Suggested amount for a bill: average of its last 3 paid amounts. */
@@ -88,14 +115,15 @@ export const recurrenceLabel = (r: Recurrence) =>
 export const periodDays = (r: Recurrence) => r.interval * { DAY: 1, WEEK: 7, MONTH: 30, YEAR: 365 }[r.unit];
 
 /** Forecast per month = fixed items + average of recent variable bills, times how often each falls in that month. */
-export function forecast(events: EventItem[], payments: Payment[], today: Date, ahead = 3) {
+export function forecast(events: EventItem[], payments: Payment[], today: Date, v: LedgerView, ahead = 3) {
   return Array.from({ length: ahead }, (_, i) => {
     const from = new Date(today.getFullYear(), today.getMonth() + i + 1, 1);
     const to = new Date(today.getFullYear(), today.getMonth() + i + 2, 0, 23, 59);
     let known = 0, predicted = 0;
     for (const ev of events.filter((x) => x.active)) {
       const n = occurrences(ev, from, to).length;
-      if (ev.defaultAmountPaise !== null) known += n * ev.defaultAmountPaise;
+      if (ev.isCardBill) predicted += n * (v.typicalOther(ev.id) ?? typicalAmount(payments, ev.id) ?? 0); // only the untracked part
+      else if (ev.defaultAmountPaise !== null) known += n * ev.defaultAmountPaise;
       else predicted += n * (typicalAmount(payments, ev.id) ?? 0);
     }
     known += payments.filter((p) => !p.eventId && !p.paidDate && p.dueDate >= iso(from) && p.dueDate <= iso(to))

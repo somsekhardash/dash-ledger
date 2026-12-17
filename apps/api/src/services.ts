@@ -26,13 +26,13 @@ export const eventOut = (e: Event) => ({
   recurrenceUnit: e.recurrenceUnit, recurrenceInterval: e.recurrenceInterval,
   startDate: fromDate(e.startDate), endDate: fromDate(e.endDate),
   defaultAmountPaise: fromPaise(e.defaultAmountPaise), remindDaysBefore: e.remindDaysBefore,
-  active: e.active, note: e.note,
+  active: e.active, isCardBill: e.isCardBill, note: e.note,
 });
 export const paymentOut = (p: Payment) => ({
   id: p.id, eventId: p.eventId, categoryId: p.categoryId, title: p.title, tags: p.tags,
   dueDate: fromDate(p.dueDate), paidDate: fromDate(p.paidDate),
   expectedAmountPaise: fromPaise(p.expectedAmountPaise), amountPaise: fromPaise(p.amountPaise),
-  method: p.method, note: p.note, needsReview: p.needsReview,
+  method: p.method, note: p.note, needsReview: p.needsReview, cardPaymentId: p.cardPaymentId,
 });
 
 // ---- users
@@ -67,7 +67,7 @@ interface EventInput {
   name: string; kind?: "DEBIT" | "CREDIT" | "INVESTMENT" | null; categoryId?: string | null; tags?: string[] | null;
   recurrenceUnit: "DAY" | "WEEK" | "MONTH" | "YEAR"; recurrenceInterval?: number | null;
   startDate: string; endDate?: string | null; defaultAmountPaise?: number | null;
-  remindDaysBefore?: number | null; active?: boolean | null; note?: string | null;
+  remindDaysBefore?: number | null; active?: boolean | null; isCardBill?: boolean | null; note?: string | null;
 }
 
 function eventData(input: EventInput) {
@@ -86,6 +86,7 @@ function eventData(input: EventInput) {
     defaultAmountPaise: toPaise(input.defaultAmountPaise),
     remindDaysBefore: input.remindDaysBefore ?? 2,
     active: input.active ?? true,
+    isCardBill: input.isCardBill ?? false,
     note: input.note ?? null,
   } satisfies Omit<Prisma.EventUncheckedCreateInput, "userId">;
 }
@@ -146,12 +147,27 @@ export async function createPayment(userId: string, input: PaymentInput) {
   });
 }
 
-export async function markPaid(userId: string, id: string, amountPaise: number, paidDate: string, method?: string | null) {
-  const found = await prisma.payment.findFirst({ where: { id, userId }, select: { id: true } });
+export async function markPaid(userId: string, id: string, amountPaise: number, paidDate: string, method?: string | null, cardEventId?: string | null) {
+  const found = await prisma.payment.findFirst({ where: { id, userId }, select: { id: true, eventId: true } });
   if (!found) fail("Unknown payment");
+  const paid = toDate(paidDate);
+  let cardPaymentId: string | null = null;
+  let cardName: string | null = null;
+  if (cardEventId) {
+    if (cardEventId === found!.eventId) fail("A card bill can't be charged to itself");
+    const card = await prisma.event.findFirst({ where: { id: cardEventId, userId, isCardBill: true }, select: { id: true, name: true } });
+    if (!card) fail("Unknown credit card");
+    cardName = card!.name;
+    // the item lands in the next open bill of that card (or the earliest open one if the date has passed)
+    const open = await prisma.payment.findMany({ where: { userId, eventId: card!.id, paidDate: null }, orderBy: { dueDate: "asc" }, select: { id: true, dueDate: true } });
+    cardPaymentId = (open.find((b) => b.dueDate >= paid) ?? open[0])?.id ?? null;
+  }
   return prisma.payment.update({
     where: { id },
-    data: { amountPaise: toPaise(amountPaise), paidDate: toDate(paidDate), needsReview: false, ...(method ? { method } : {}) },
+    data: {
+      amountPaise: toPaise(amountPaise), paidDate: paid, needsReview: false,
+      cardPaymentId, ...(cardName ? { method: cardName } : method ? { method } : {}),
+    },
   });
 }
 

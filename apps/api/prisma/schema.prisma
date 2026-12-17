@@ -8,7 +8,7 @@ generator client {
 datasource db {
   provider  = "postgresql"
   url       = env("DATABASE_URL") // pooled (runtime)
-  directUrl = env("DIRECT_URL")   // direct (migrations)
+  directUrl = env("DIRECT_URL") // direct (migrations)
 }
 
 enum Kind {
@@ -25,11 +25,11 @@ enum RecurrenceUnit {
 }
 
 model User {
-  id         String   @id @db.Uuid // = supabase auth user id
-  email      String   @unique
-  name       String?
-  timezone   String   @default("Asia/Kolkata")
-  createdAt  DateTime @default(now()) @map("created_at")
+  id        String   @id @db.Uuid // = supabase auth user id
+  email     String   @unique
+  name      String?
+  timezone  String   @default("Asia/Kolkata")
+  createdAt DateTime @default(now()) @map("created_at")
 
   categories        Category[]
   events            Event[]
@@ -69,6 +69,7 @@ model Event {
   defaultAmountPaise BigInt?        @map("default_amount_paise") // null = varies each time
   remindDaysBefore   Int            @default(2) @map("remind_days_before")
   active             Boolean        @default(true)
+  isCardBill         Boolean        @default(false) @map("is_card_bill") // a credit card bill: a settlement, not new spending
   note               String?
   legacyId           String?        @map("legacy_id") // old Mongo _id, for the import
   createdAt          DateTime       @default(now()) @map("created_at")
@@ -78,8 +79,8 @@ model Event {
   category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   payments Payment[]
 
-  @@index([userId, active])
   @@unique([userId, legacyId])
+  @@index([userId, active])
   @@map("events")
 }
 
@@ -94,33 +95,37 @@ model Payment {
   dueDate             DateTime  @map("due_date") @db.Date
   paidDate            DateTime? @map("paid_date") @db.Date
   expectedAmountPaise BigInt?   @map("expected_amount_paise") // prefilled suggestion
-  amountPaise         BigInt?   @map("amount_paise")          // actual, editable when paying
+  amountPaise         BigInt?   @map("amount_paise") // actual, editable when paying
   method              String? // free text: "HDFC card", "UPI"...
   note                String?
   googleEventId       String?   @map("google_event_id") // for the future calendar write-back
   needsReview         Boolean   @default(false) @map("needs_review") // flagged by the import (zero/negative amounts)
+  cardPaymentId       String?   @map("card_payment_id") @db.Uuid // the card bill this item was charged to
   legacyId            String?   @map("legacy_id")
   createdAt           DateTime  @default(now()) @map("created_at")
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  event    Event?    @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  cardPayment Payment?  @relation("CardCharges", fields: [cardPaymentId], references: [id], onDelete: SetNull)
+  charges     Payment[] @relation("CardCharges")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event       Event?    @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
 
+  @@unique([userId, legacyId])
   @@index([userId, dueDate])
   @@index([userId, paidDate])
   @@index([eventId, dueDate])
-  @@unique([userId, legacyId])
+  @@index([cardPaymentId])
   @@map("payments")
 }
 
 /// Precomputed per-month totals so dashboards and the forecast stay cheap.
 model MonthlySummary {
-  userId      String   @map("user_id") @db.Uuid
-  month       String // "2026-12"
-  totalPaise  BigInt   @map("total_paise")
-  byCategory  Json     @map("by_category") // { categoryId: paise }
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  userId     String   @map("user_id") @db.Uuid
+  month      String // "2026-12"
+  totalPaise BigInt   @map("total_paise")
+  byCategory Json     @map("by_category") // { categoryId: paise }
+  updatedAt  DateTime @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

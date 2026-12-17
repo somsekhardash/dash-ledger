@@ -4,20 +4,20 @@ import { buildPayments, categories as mockCats, events as mockEvents } from "./m
 import type { Category, EventItem, Payment, Recurrence } from "./types";
 
 const FALLBACK: Category = { id: "", name: "Other", color: "#94a3b8" };
-const EV = `id name kind categoryId tags recurrenceUnit recurrenceInterval startDate endDate defaultAmountPaise remindDaysBefore active note`;
-const PAY = `id eventId categoryId title tags dueDate paidDate expectedAmountPaise amountPaise method note needsReview`;
+const EV = `id name kind categoryId tags recurrenceUnit recurrenceInterval startDate endDate defaultAmountPaise remindDaysBefore active isCardBill note`;
+const PAY = `id eventId categoryId title tags dueDate paidDate expectedAmountPaise amountPaise method note needsReview cardPaymentId`;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const toItem = (e: any): EventItem => ({
   id: e.id, name: e.name, kind: e.kind, categoryId: e.categoryId ?? "", tags: e.tags,
   recurrence: { unit: e.recurrenceUnit, interval: e.recurrenceInterval },
   startDate: e.startDate, endDate: e.endDate ?? undefined,
-  defaultAmountPaise: e.defaultAmountPaise, remindDaysBefore: e.remindDaysBefore, active: e.active, note: e.note ?? undefined,
+  defaultAmountPaise: e.defaultAmountPaise, remindDaysBefore: e.remindDaysBefore, active: e.active, isCardBill: e.isCardBill, note: e.note ?? undefined,
 });
 const toPayment = (p: any): Payment => ({
   id: p.id, eventId: p.eventId, title: p.title, categoryId: p.categoryId ?? "", tags: p.tags,
   amountPaise: p.amountPaise ?? p.expectedAmountPaise ?? 0, dueDate: p.dueDate, paidDate: p.paidDate,
-  method: p.method ?? undefined, note: p.note ?? undefined, isEstimate: !p.paidDate,
+  method: p.method ?? undefined, note: p.note ?? undefined, cardPaymentId: p.cardPaymentId, isEstimate: !p.paidDate,
 });
 
 export function useLedger() {
@@ -40,10 +40,10 @@ export function useLedger() {
 
   const cat = (id: string) => cats.find((c) => c.id === id) ?? FALLBACK;
 
-  const pay = async (id: string, amountPaise: number, paidDate: string) => {
+  const pay = async (id: string, amountPaise: number, paidDate: string, cardEventId?: string | null) => {
     if (!liveMode) return setPayments((ps) => ps.map((p) => (p.id === id ? { ...p, amountPaise, paidDate, isEstimate: false } : p)));
-    const d = await gql<any>(`mutation($id: ID!, $a: Float!, $d: String!) { markPaid(id: $id, amountPaise: $a, paidDate: $d) { ${PAY} } }`,
-      { id, a: amountPaise, d: paidDate });
+    const d = await gql<any>(`mutation($id: ID!, $a: Float!, $d: String!, $c: ID) { markPaid(id: $id, amountPaise: $a, paidDate: $d, cardEventId: $c) { ${PAY} } }`,
+      { id, a: amountPaise, d: paidDate, c: cardEventId ?? null });
     setPayments((ps) => ps.map((p) => (p.id === id ? toPayment(d.markPaid) : p)));
     await load(); // the API opens the next bill of a repeating plan
   };
@@ -53,7 +53,7 @@ export function useLedger() {
     const d = await gql<any>(`mutation($i: EventInput!) { createEvent(input: $i) { ${EV} } }`, { i: {
       name: x.name, kind: x.kind, categoryId: x.categoryId || null, tags: x.tags,
       recurrenceUnit: x.recurrence.unit, recurrenceInterval: x.recurrence.interval, startDate: x.startDate,
-      defaultAmountPaise: x.defaultAmountPaise, remindDaysBefore: x.remindDaysBefore, active: x.active } });
+      defaultAmountPaise: x.defaultAmountPaise, remindDaysBefore: x.remindDaysBefore, active: x.active, isCardBill: !!x.isCardBill } });
     setItems((s) => [...s, toItem(d.createEvent)]);
   };
 

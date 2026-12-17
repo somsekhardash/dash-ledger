@@ -14,6 +14,7 @@ export interface EventItem {
   startDate: string; endDate?: string; // startDate anchors the schedule (first or any past/next due date)
   defaultAmountPaise: number | null; // null = varies each time (cards, electricity)
   remindDaysBefore: number; active: boolean; note?: string;
+  isCardBill?: boolean; // a credit card bill: a settlement of items charged to the card, not new spending
 }
 
 /** One payment instance. eventId is null for a one-time expense. */
@@ -21,6 +22,7 @@ export interface Payment {
   id: string; eventId: string | null; title: string; categoryId: string; tags?: string[];
   amountPaise: number; dueDate: string; paidDate: string | null; // ISO yyyy-mm-dd
   method?: string; note?: string;
+  cardPaymentId?: string | null; // the card bill this item was charged to
   // amountPaise is an estimate until paid; the DB should keep expected and actual amounts separately.
   isEstimate?: boolean;
 }

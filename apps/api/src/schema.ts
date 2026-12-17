@@ -19,6 +19,7 @@ export const typeDefs = /* GraphQL */ `
     defaultAmountPaise: Float
     remindDaysBefore: Int!
     active: Boolean!
+    isCardBill: Boolean!
     note: String
   }
 
@@ -36,6 +37,7 @@ export const typeDefs = /* GraphQL */ `
     method: String
     note: String
     needsReview: Boolean!
+    cardPaymentId: ID
   }
 
   input EventInput {
@@ -50,6 +52,7 @@ export const typeDefs = /* GraphQL */ `
     defaultAmountPaise: Float
     remindDaysBefore: Int = 2
     active: Boolean = true
+    isCardBill: Boolean = false
     note: String
   }
 
@@ -80,7 +83,7 @@ export const typeDefs = /* GraphQL */ `
     updateEvent(id: ID!, input: EventInput!): Event!
     deleteEvent(id: ID!): Boolean!
     createPayment(input: PaymentInput!): Payment!
-    markPaid(id: ID!, amountPaise: Float!, paidDate: String!, method: String): Payment!
+    markPaid(id: ID!, amountPaise: Float!, paidDate: String!, method: String, cardEventId: ID): Payment!
     deletePayment(id: ID!): Boolean!
   }
 `;

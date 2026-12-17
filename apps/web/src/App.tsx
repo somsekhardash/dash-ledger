@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { googleEvents } from "./mock";
 import { useLedger } from "./useLedger";
 import type { Category } from "./types";
-import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, recurrenceLabel, thisMonth, typicalAmount, upcoming } from "./selectors";
+import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, recurrenceLabel, thisMonth, typicalAmount, upcoming } from "./selectors";
 import type { EventItem, Payment, Recurrence } from "./types";
 import "./styles.css";
 
@@ -30,16 +30,17 @@ export function App() {
   const [showAll, setShowAll] = useState(false);
   const allTags = useMemo(() => [...new Set([...items.flatMap((x) => x.tags), ...payments.flatMap((p) => p.tags ?? [])])].sort(), [items, payments]);
 
-  const month = useMemo(() => thisMonth(payments, today), [payments]);
-  const totals = useMemo(() => monthlyTotals(payments, today), [payments]);
-  const fc = useMemo(() => forecast(items, payments, today), [items, payments]);
+  const v = useMemo(() => ledgerView(items, payments), [items, payments]);
+  const month = useMemo(() => thisMonth(payments, today, v), [payments, v]);
+  const totals = useMemo(() => monthlyTotals(payments, today, v), [payments, v]);
+  const fc = useMemo(() => forecast(items, payments, today, v), [items, payments, v]);
   const soon = useMemo(() => upcoming(payments, today), [payments]);
   const [saveError, setSaveError] = useState("");
-  const pay = async (id: string, amountPaise: number, date: string) => {
-    try { setSaveError(""); await L.pay(id, amountPaise, date); setPaying(null); }
+  const pay = async (id: string, amountPaise: number, date: string, cardEventId: string | null) => {
+    try { setSaveError(""); await L.pay(id, amountPaise, date, cardEventId); setPaying(null); }
     catch (e) { setSaveError((e as Error).message); }
   };
-  const expected = month.paid + month.due;
+  const expected = month.expected;
   const ringPct = expected > 0 ? Math.min(month.paid / expected, 1) : 0;
   const unpaidCount = month.list.filter((p) => !p.paidDate).length;
   const lastMonth = totals.length > 1 ? totals[totals.length - 2].paid : 0;
@@ -90,10 +91,10 @@ export function App() {
           {(showAll ? soon : soon.slice(0, 3)).map((p) => (
             <div className="card nextrow" key={p.id}>
               <div className="grow">
-                <div className="t"><span className="dot" style={{ background: cat(p.categoryId).color }} />{p.title}{!p.eventId && <span className="chip">one-time</span>}</div>
+                <div className="t"><span className="dot" style={{ background: cat(p.categoryId).color }} />{p.title}{!p.eventId && <span className="chip">one-time</span>}{v.isBill(p) && <span className="chip">card bill</span>}</div>
                 <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{short(p.dueDate)} · {dayLabel(p.dueDate)}</div>
               </div>
-              <div className="amt">{p.isEstimate ? "≈ " : ""}{inr(p.amountPaise)}{p.isEstimate && <div className="k est">estimate</div>}</div>
+              <div className="amt">{p.isEstimate ? "≈ " : ""}{inr(v.isBill(p) ? v.cash(p) : p.amountPaise)}{p.isEstimate && <div className="k est">{v.isBill(p) && v.chargedTo(p.id) > 0 ? `incl. ${inr(v.chargedTo(p.id))} on card` : "estimate"}</div>}</div>
               <button className="paybtn" onClick={() => setPaying(p)} aria-label={`Mark ${p.title} paid`}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
               </button>
@@ -156,7 +157,7 @@ export function App() {
           ))}
           <h2>This month by category</h2>
           <div className="card">
-            {getCats().map((c) => ({ c, sum: month.list.filter((p) => p.categoryId === c.id).reduce((s, p) => s + p.amountPaise, 0) }))
+            {getCats().map((c) => ({ c, sum: month.list.filter((p) => p.categoryId === c.id).reduce((s, p) => s + v.spend(p), 0) }))
               .filter((x) => x.sum > 0).sort((a, b) => b.sum - a.sum).map(({ c, sum }) => (
                 <div className="row" key={c.id}><span><span className="dot" style={{ background: c.color }} />{c.name}</span><span>{inr(sum)}</span></div>
               ))}
@@ -164,7 +165,7 @@ export function App() {
         </>
       )}
 
-      {paying && <PaySheet p={paying} typical={typicalAmount(payments, paying.eventId)} onClose={() => setPaying(null)} onSave={pay} />}
+      {paying && <PaySheet p={paying} cards={v.cards} isBill={v.isBill(paying)} lastCard={lastCard(payments, paying)} typical={typicalAmount(payments, paying.eventId)} onClose={() => setPaying(null)} onSave={pay} />}
       {adding && <AddSheet onClose={() => setAdding(false)}
         onSaveItem={async (x) => { try { setSaveError(""); await L.addItem(x); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }}
         onSaveOnce={async (p) => { try { setSaveError(""); await L.addOnce(p); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }} />}
@@ -193,8 +194,8 @@ const presets: Record<string, Recurrence | null> = {
 };
 
 function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventItem) => void; onSaveOnce: (p: Payment) => void; onClose: () => void }) {
-  const [f, setF] = useState({ name: "", amount: "", repeat: "MONTHLY", n: "50", unit: "DAY", date: iso(today), categoryId: getCats()[0]?.id ?? "", remind: "3", tags: "" });
-  const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
+  const [f, setF] = useState({ name: "", amount: "", repeat: "MONTHLY", n: "50", unit: "DAY", date: iso(today), categoryId: getCats()[0]?.id ?? "", remind: "3", tags: "", card: false });
+  const set = (k: string, v: string | boolean) => setF((s) => ({ ...s, [k]: v }));
   const tags = f.tags.split(",").map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean);
   const save = () => {
     const paise = f.amount ? Number(f.amount) * 100 : null;
@@ -202,7 +203,7 @@ function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventIt
       amountPaise: paise ?? 0, dueDate: f.date, paidDate: null, isEstimate: true });
     const recurrence = f.repeat === "CUSTOM" ? { unit: f.unit as Recurrence["unit"], interval: Math.max(1, Number(f.n) || 1) } : presets[f.repeat]!;
     onSaveItem({ id: `e${Date.now()}`, name: f.name, kind: "DEBIT", categoryId: f.categoryId, tags, recurrence, startDate: f.date,
-      defaultAmountPaise: paise, remindDaysBefore: Number(f.remind) || 0, active: true });
+      defaultAmountPaise: paise, remindDaysBefore: Number(f.remind) || 0, active: true, isCardBill: f.card });
   };
   return (
     <div className="card" style={{ position: "fixed", inset: "auto 12px 70px", maxWidth: 456, margin: "0 auto", boxShadow: "0 10px 40px #0006", maxHeight: "75vh", overflow: "auto" }}>
@@ -222,13 +223,23 @@ function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventIt
       <label>Category</label>
       <select value={f.categoryId} onChange={(e) => set("categoryId", e.target.value)}>{getCats().map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <label>Tags (comma separated)</label><input value={f.tags} onChange={(e) => set("tags", e.target.value)} placeholder="home, car" />
+      {f.repeat !== "ONCE" && <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <input type="checkbox" style={{ width: "auto" }} checked={f.card} onChange={(e) => set("card", e.target.checked)} />This is a credit card bill (bills paid with this card won't be counted twice)</label>}
       {f.repeat !== "ONCE" && <><label>Remind me (days before)</label><input inputMode="numeric" value={f.remind} onChange={(e) => set("remind", e.target.value)} /></>}
       <div className="row" style={{ border: 0 }}><button onClick={onClose}>Cancel</button><button className="primary" disabled={!f.name || !f.date} onClick={save}>Save</button></div>
     </div>
   );
 }
 
-function PaySheet({ p, typical, onSave, onClose }: { p: Payment; typical: number | null; onSave: (id: string, paise: number, date: string) => void; onClose: () => void }) {
+/** The card an item was charged to last time (so repeat bills default to it). */
+function lastCard(payments: Payment[], p: Payment): string {
+  if (!p.eventId) return "";
+  const prev = payments.filter((x) => x.eventId === p.eventId && x.paidDate && x.cardPaymentId).sort((a, b) => b.dueDate.localeCompare(a.dueDate))[0];
+  return payments.find((x) => x.id === prev?.cardPaymentId)?.eventId ?? "";
+}
+
+function PaySheet({ p, cards, isBill, lastCard, typical, onSave, onClose }: { p: Payment; cards: EventItem[]; isBill: boolean; lastCard: string; typical: number | null; onSave: (id: string, paise: number, date: string, cardEventId: string | null) => void; onClose: () => void }) {
+  const [card, setCard] = useState(lastCard);
   const [amount, setAmount] = useState(p.amountPaise ? String(Math.round(p.amountPaise / 100)) : "");
   const [date, setDate] = useState(iso(today));
   return (
@@ -238,9 +249,18 @@ function PaySheet({ p, typical, onSave, onClose }: { p: Payment; typical: number
       <input autoFocus inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
       <div className="k">{p.isEstimate ? "Estimated amount. " : ""}{typical ? `Recent average ${inr(typical)}.` : ""}</div>
       <label>Paid on</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      {!isBill && cards.length > 0 && <>
+        <label>Paid with</label>
+        <select value={card} onChange={(e) => setCard(e.target.value)}>
+          <option value="">Bank, UPI or cash</option>
+          {cards.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        {card && <div className="k">Counted as spending now. The card bill carries it, so it isn't counted twice.</div>}
+      </>}
+      {isBill && <div className="k">Enter the total of the card bill. Items you charged to this card are already inside it.</div>}
       <div className="row" style={{ border: 0 }}>
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date)}>Confirm</button>
+        <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date, card || null)}>Confirm</button>
       </div>
     </div>
   );
