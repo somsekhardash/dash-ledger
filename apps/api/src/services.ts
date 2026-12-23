@@ -148,7 +148,7 @@ export async function createPayment(userId: string, input: PaymentInput) {
 }
 
 export async function markPaid(userId: string, id: string, amountPaise: number, paidDate: string, method?: string | null, cardEventId?: string | null, note?: string | null) {
-  const found = await prisma.payment.findFirst({ where: { id, userId }, select: { id: true, eventId: true } });
+  const found = await prisma.payment.findFirst({ where: { id, userId }, select: { id: true, eventId: true, cardPaymentId: true, cardPayment: { select: { eventId: true } } } });
   if (!found) fail("Unknown payment");
   const paid = toDate(paidDate);
   let cardPaymentId: string | null = null;
@@ -160,13 +160,15 @@ export async function markPaid(userId: string, id: string, amountPaise: number, 
     cardName = card!.name;
     // the item lands in the next open bill of that card (or the earliest open one if the date has passed)
     const open = await prisma.payment.findMany({ where: { userId, eventId: card!.id, paidDate: null }, orderBy: { dueDate: "asc" }, select: { id: true, dueDate: true } });
-    cardPaymentId = (open.find((b) => b.dueDate >= paid) ?? open[0])?.id ?? null;
+    // editing a bill that is already on this card keeps it on the same card bill
+    cardPaymentId = found!.cardPayment?.eventId === card!.id ? found!.cardPaymentId : ((open.find((b) => b.dueDate >= paid) ?? open[0])?.id ?? null);
   }
   return prisma.payment.update({
     where: { id },
     data: {
       amountPaise: toPaise(amountPaise), paidDate: paid, needsReview: false,
-      cardPaymentId, ...(note?.trim() ? { note: note.trim() } : {}), ...(cardName ? { method: cardName } : method ? { method } : {}),
+      cardPaymentId, ...(note != null ? { note: note.trim() || null } : {}),
+      ...(cardName ? { method: cardName } : method ? { method } : found!.cardPaymentId ? { method: null } : {}), // moved off a card: drop the card name
     },
   });
 }

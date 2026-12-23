@@ -75,19 +75,13 @@ export function App() {
     const open = payments.filter((p) => p.eventId === x.id && !p.paidDate).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
     return open ? payStatus(open, todayIso) : "paid";
   };
-  const saveNote = async (id: string, note: string) => {
-    try { setSaveError(""); await L.setNote(id, note); setOpen(""); }
-    catch (e) { setSaveError((e as Error).message); }
-  };
   const pay = async (id: string, amountPaise: number, date: string, cardEventId: string | null, note: string) => {
     try { setSaveError(""); await L.pay(id, amountPaise, date, cardEventId, note); setOpen(""); }
     catch (e) { setSaveError((e as Error).message); }
   };
   /** The form that opens inside a bill: pay it (open bills) or edit its note (paid bills). */
   const panelFor = (p: Payment | undefined): React.ReactNode =>
-    !p ? null : p.paidDate
-      ? <PaidPanel p={p} onSave={saveNote} onClose={() => setOpen("")} />
-      : <PayPanel p={p} cards={v.cards} isBill={v.isBill(p)} lastCard={lastCard(payments, p)} typical={typicalAmount(payments, p.eventId)} onClose={() => setOpen("")} onSave={pay} onSnooze={snooze} />;
+    !p ? null : <PayPanel p={p} cards={v.cards} isBill={v.isBill(p)} lastCard={lastCard(payments, p)} typical={typicalAmount(payments, p.eventId)} onClose={() => setOpen("")} onSave={pay} onSnooze={snooze} />;
   /** "+ Add" opens this form in place instead of a pop-up. */
   const addPanel = (
     <Collapsible.Root open={adding} onOpenChange={setAdding}>
@@ -308,23 +302,9 @@ function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventIt
   );
 }
 
-function PaidPanel({ p, onSave, onClose }: { p: Payment; onSave: (id: string, note: string) => void; onClose: () => void }) {
-  const [note, setNote] = useState(p.note ?? "");
-  return (
-    <div>
-      <div className="k">{inr(p.amountPaise)} · paid {p.paidDate ? short(p.paidDate) : ""}{p.method ? ` · ${p.method}` : ""}</div>
-      <label>Note</label>
-      <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. includes extra for renovation" />
-      <div className="row" style={{ border: 0 }}>
-        <button onClick={onClose}>Cancel</button>
-        <button className="primary" onClick={() => onSave(p.id, note)}>Save note</button>
-      </div>
-    </div>
-  );
-}
-
 /** The card an item was charged to last time (so repeat bills default to it). */
 function lastCard(payments: Payment[], p: Payment): string {
+  if (p.paidDate) return payments.find((x) => x.id === p.cardPaymentId)?.eventId ?? ""; // an edited bill keeps its own card
   if (!p.eventId) return "";
   const prev = payments.filter((x) => x.eventId === p.eventId && x.paidDate && x.cardPaymentId).sort((a, b) => b.dueDate.localeCompare(a.dueDate))[0];
   return payments.find((x) => x.id === prev?.cardPaymentId)?.eventId ?? "";
@@ -334,14 +314,15 @@ function PayPanel({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClo
   const [card, setCard] = useState(lastCard);
   const [note, setNote] = useState(p.note ?? "");
   const [until, setUntil] = useState(p.snoozedUntil ?? iso(new Date(today.getTime() + 7 * 864e5)));
-  const [amount, setAmount] = useState(p.amountPaise ? String(Math.round(p.amountPaise / 100)) : "");
-  const [date, setDate] = useState(iso(today));
+  const [amount, setAmount] = useState(p.amountPaise ? String(p.amountPaise / 100) : ""); // exact, paise included
+  const [date, setDate] = useState(p.paidDate ?? iso(today));
+  const paid = !!p.paidDate;
   return (
     <div>
-      <b>Mark as paid</b>
-      <label>Amount paid in ₹ (edit if the bill differs)</label>
+      <b>{paid ? "Edit payment" : "Mark as paid"}</b>
+      <label>Amount paid in ₹{paid ? "" : " (edit if the bill differs)"}</label>
       <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-      <div className="k">{p.isEstimate ? "Estimated amount. " : ""}{typical ? `Recent average ${inr(typical)}.` : ""}</div>
+      <div className="k">{!paid && p.isEstimate ? "Estimated amount. " : ""}{typical ? `Recent average ${inr(typical)}.` : ""}</div>
       <label>Paid on</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       <label>Note (optional)</label><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. includes extra for renovation" />
       {!isBill && cards.length > 0 && <>
@@ -355,16 +336,16 @@ function PayPanel({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClo
       {isBill && <div className="k">Enter the total of the card bill. Items you charged to this card are already inside it.</div>}
       <div className="row" style={{ border: 0 }}>
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date, card || null, note)}>Confirm</button>
+        <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date, card || null, note)}>{paid ? "Save changes" : "Confirm"}</button>
       </div>
-      <div className="snoozebox">
+      {!paid && <div className="snoozebox">
         <label>Not paying yet? Snooze until</label>
         <div style={{ display: "flex", gap: 8 }}>
           <input type="date" value={until} min={iso(today)} onChange={(e) => setUntil(e.target.value)} />
           <button disabled={!until} onClick={() => onSnooze(p.id, until)}>Snooze</button>
         </div>
         {p.snoozedUntil && <button className="linkbtn" onClick={() => onSnooze(p.id, null)}>Clear snooze</button>}
-      </div>
+      </div>}
     </div>
   );
 }
