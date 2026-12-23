@@ -121,7 +121,7 @@ export function App() {
           {(showAll ? soon : soon.slice(0, 3)).map((p) => (
             <div className="card nextrow" key={p.id}>
               <div className="grow">
-                <div className="t"><Dot status={payStatus(p, todayIso)} />{p.title}{!p.eventId && <span className="chip">one-time</span>}{v.isBill(p) && <span className="chip">card bill</span>}</div>
+                <div className="t"><Dot status={payStatus(p, todayIso)} />{p.title}{!p.eventId && <span className="chip">one-time</span>}{v.isBill(p) && <span className="chip">card bill</span>}{p.dueDate.slice(0, 7) !== iso(today).slice(0, 7) && <span className="chip">{new Date(`${p.dueDate}T12:00:00`).toLocaleDateString("en-IN", { month: "short" })} bill</span>}</div>
                 <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{short(p.dueDate)} · {dayLabel(p.dueDate)}</div>
               </div>
               <div className={`amt${p.isEstimate ? " guess" : ""}`}>{p.isEstimate ? "≈ " : ""}{inr(v.isBill(p) ? v.cash(p) : p.amountPaise)}{p.isEstimate && <div className="k est">{v.isBill(p) && v.chargedTo(p.id) > 0 ? `incl. ${inr(v.chargedTo(p.id))} on card` : "estimate"}</div>}</div>
