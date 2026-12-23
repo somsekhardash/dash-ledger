@@ -86,7 +86,7 @@ export function occurrences(ev: EventItem, from: Date, to: Date): Date[] {
   return out;
 }
 
-export interface CalEntry { title: string; categoryId: string; amountPaise: number | null; status: "paid" | "due" | "planned"; payment?: Payment }
+export interface CalEntry { title: string; categoryId: string; amountPaise: number | null; status: "paid" | "due" | "planned"; payment?: Payment; eventId?: string }
 
 /** Everything on the ledger for one calendar month, keyed by ISO date: real payments plus projected plan dates. */
 export function calendarMonth(items: EventItem[], payments: Payment[], year: number, month: number) {
@@ -100,7 +100,7 @@ export function calendarMonth(items: EventItem[], payments: Payment[], year: num
   for (const ev of items.filter((x) => x.active)) {
     for (const d of occurrences(ev, new Date(year, month, 1), new Date(year, month + 1, 0, 23, 59))) {
       if (seen.has(`${ev.id}|${iso(d)}`)) continue;
-      push(iso(d), { title: ev.name, categoryId: ev.categoryId, amountPaise: ev.defaultAmountPaise ?? typicalAmount(payments, ev.id), status: "planned" });
+      push(iso(d), { title: ev.name, categoryId: ev.categoryId, amountPaise: ev.defaultAmountPaise ?? typicalAmount(payments, ev.id), status: "planned", eventId: ev.id });
     }
   }
   return map;
@@ -131,4 +131,18 @@ export function forecast(events: EventItem[], payments: Payment[], today: Date, 
     return { key: monthKey(from), known, predicted, total: known + predicted,
       low: known + Math.round(predicted * 0.9), high: known + Math.round(predicted * 1.1) };
   });
+}
+
+/** One month of the ledger for the Home screen: real payments plus plan dates that have no payment row yet. */
+export function monthSummary(items: EventItem[], payments: Payment[], year: number, month: number, v: LedgerView) {
+  const base = thisMonth(payments, new Date(year, month, 1), v);
+  const entries = Object.entries(calendarMonth(items, payments, year, month))
+    .flatMap(([date, list]) => list.map((e) => ({ date, ...e }))).sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+  let planned = 0, plannedCount = 0;
+  for (const e of entries) {
+    if (e.status !== "planned") continue;
+    plannedCount++;
+    planned += e.eventId && v.cardIds.has(e.eventId) ? (v.typicalOther(e.eventId) ?? e.amountPaise ?? 0) : (e.amountPaise ?? 0);
+  }
+  return { paid: base.paid, expected: base.expected + planned, due: base.due + planned, list: base.list, entries, plannedCount };
 }

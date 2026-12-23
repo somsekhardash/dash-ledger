@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { googleEvents } from "./mock";
 import { useLedger } from "./useLedger";
 import type { Category } from "./types";
-import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, recurrenceLabel, thisMonth, typicalAmount, upcoming } from "./selectors";
+import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, monthSummary, recurrenceLabel, typicalAmount, upcoming } from "./selectors";
 import type { EventItem, Payment, Recurrence } from "./types";
 import "./styles.css";
 
@@ -31,9 +31,12 @@ export function App() {
   const allTags = useMemo(() => [...new Set([...items.flatMap((x) => x.tags), ...payments.flatMap((p) => p.tags ?? [])])].sort(), [items, payments]);
 
   const v = useMemo(() => ledgerView(items, payments), [items, payments]);
-  const month = useMemo(() => thisMonth(payments, today, v), [payments, v]);
-  const totals = useMemo(() => monthlyTotals(payments, today, v), [payments, v]);
-  const fc = useMemo(() => forecast(items, payments, today, v), [items, payments, v]);
+  const [cur, setCur] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
+  const isNow = cur.getFullYear() === today.getFullYear() && cur.getMonth() === today.getMonth();
+  const shift = (n: number) => setCur((c) => new Date(c.getFullYear(), c.getMonth() + n, 1));
+  const month = useMemo(() => monthSummary(items, payments, cur.getFullYear(), cur.getMonth(), v), [items, payments, v, cur]);
+  const totals = useMemo(() => monthlyTotals(payments, cur, v), [payments, v, cur]);
+  const fc = useMemo(() => forecast(items, payments, cur, v), [items, payments, v, cur]);
   const soon = useMemo(() => upcoming(payments, today), [payments]);
   const [saveError, setSaveError] = useState("");
   const pay = async (id: string, amountPaise: number, date: string, cardEventId: string | null) => {
@@ -42,7 +45,7 @@ export function App() {
   };
   const expected = month.expected;
   const ringPct = expected > 0 ? Math.min(month.paid / expected, 1) : 0;
-  const unpaidCount = month.list.filter((p) => !p.paidDate).length;
+  const unpaidCount = month.list.filter((p) => !p.paidDate).length + month.plannedCount;
   const lastMonth = totals.length > 1 ? totals[totals.length - 2].paid : 0;
   const delta = lastMonth > 0 ? Math.round(((expected - lastMonth) / lastMonth) * 100) : null;
   const max = Math.max(...totals.map((t) => t.paid), fc[0].total, 1);
@@ -64,8 +67,13 @@ export function App() {
         <>
           <div className="homehead">
             <div>
-              <div className="k">{today.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })}</div>
-              <div className="monthname">{today.toLocaleDateString("en-IN", { month: "long" })}</div>
+              <div className="k">{isNow ? today.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" }) : cur.getFullYear()}</div>
+              <div className="monthnav">
+                <button className="navbtn" onClick={() => shift(-1)} aria-label="Previous month">‹</button>
+                <div className="monthname">{cur.toLocaleDateString("en-IN", { month: "long" })}</div>
+                <button className="navbtn" onClick={() => shift(1)} aria-label="Next month">›</button>
+                {!isNow && <button className="linkbtn" onClick={() => setCur(new Date(today.getFullYear(), today.getMonth(), 1))}>Today</button>}
+              </div>
             </div>
             <button className="primary addbtn" onClick={() => setAdding(true)} aria-label="Add expense">+ Add</button>
           </div>
@@ -86,6 +94,8 @@ export function App() {
               <div className={`v ${delta !== null && delta > 0 ? "late" : "ok"}`}>{delta === null ? "n/a" : `${delta > 0 ? "+" : ""}${delta}% est.`}</div>
               <div className="k">{inr(lastMonth)} then</div></div>
           </div>
+          {isNow ? (
+          <>
           <div className="sechead"><h2>Next up</h2>{soon.length > 3 && <button className="linkbtn" onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : `See all ${soon.length}`}</button>}</div>
           {soon.length === 0 && <div className="card k">Nothing due in the next 30 days.</div>}
           {(showAll ? soon : soon.slice(0, 3)).map((p) => (
@@ -100,6 +110,25 @@ export function App() {
               </button>
             </div>
           ))}
+          </>
+          ) : (
+          <>
+          <div className="sechead"><h2>Bills in {cur.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</h2></div>
+          {month.entries.length === 0 && <div className="card k">Nothing on the ledger for this month.</div>}
+          {month.entries.map((e, i) => (
+            <div className="card nextrow" key={`${e.date}${e.title}${i}`} style={{ opacity: e.status === "paid" ? 0.6 : 1 }}>
+              <div className="grow">
+                <div className="t"><span className="dot" style={{ background: cat(e.categoryId).color }} />{e.title}{e.eventId && v.cardIds.has(e.eventId) && <span className="chip">card bill</span>}</div>
+                <div className="k">{short(e.date)} · {e.status === "paid" ? `paid${e.payment?.paidDate ? ` ${short(e.payment.paidDate)}` : ""}` : e.status === "due" ? "due" : "planned"}</div>
+              </div>
+              <div className="amt">{e.amountPaise === null ? <span className="k">varies</span> : `${e.status === "paid" ? "" : "≈ "}${inr(e.amountPaise)}`}</div>
+              {e.status === "due" && e.payment && <button className="paybtn" onClick={() => setPaying(e.payment!)} aria-label={`Mark ${e.title} paid`}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
+              </button>}
+            </div>
+          ))}
+          </>
+          )}
           <h2>Last 6 months and forecast</h2>
           <div className="card bars">
             {totals.map((t) => <Bar key={t.key} label={monthLabel(t.key)} value={t.paid} max={max} />)}
