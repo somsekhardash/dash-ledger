@@ -24,12 +24,14 @@ export function ledgerView(items: EventItem[], payments: Payment[]) {
   };
   const other = (p: Payment) => p.paidDate ? Math.max(0, p.amountPaise - chargedTo(p.id))
     : (typicalOther(p.eventId) ?? Math.max(0, p.amountPaise - chargedTo(p.id)));
+  /** A snoozed, unpaid bill is skipped for now: it counts for nothing until the snooze ends. */
+  const skipped = (p: Payment) => !p.paidDate && !!p.snoozedUntil && p.snoozedUntil >= new Date().toISOString().slice(0, 10);
   /** What this payment adds to spending. */
-  const spend = (p: Payment) => (isBill(p) ? other(p) : p.amountPaise);
+  const spend = (p: Payment) => (skipped(p) ? 0 : isBill(p) ? other(p) : p.amountPaise);
   /** What still has to leave your bank for this payment (0 once paid). */
-  const cash = (p: Payment) => (p.paidDate ? 0 : isBill(p) ? chargedTo(p.id) + other(p) : p.amountPaise);
+  const cash = (p: Payment) => (p.paidDate || skipped(p) ? 0 : isBill(p) ? chargedTo(p.id) + other(p) : p.amountPaise);
   const cards = items.filter((i) => i.isCardBill && i.active);
-  return { cardIds, isBill, chargedTo, typicalOther, spend, cash, cards };
+  return { cardIds, isBill, skipped, chargedTo, typicalOther, spend, cash, cards };
 }
 export type LedgerView = ReturnType<typeof ledgerView>;
 
