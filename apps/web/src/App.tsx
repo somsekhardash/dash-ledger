@@ -1,3 +1,5 @@
+import * as Accordion from "@radix-ui/react-accordion";
+import * as Collapsible from "@radix-ui/react-collapsible";
 import { signOut } from "./Auth";
 import { supabase } from "./supabase";
 import { useMemo, useState } from "react";
@@ -25,6 +27,19 @@ function StatusLegend() {
     </div>
   );
 }
+/** One bill that expands in place (accordion). `panel` null = a planned date with nothing to edit yet. */
+function BillRow({ id, head, panel }: { id: string; head: React.ReactNode; panel: React.ReactNode | null }) {
+  if (!panel) return <div className="card billrow"><div className="billhead">{head}</div></div>;
+  return (
+    <Accordion.Item value={id} className="card billrow">
+      <Accordion.Header asChild><div>
+        <Accordion.Trigger className="billhead">{head}<span className="chev" aria-hidden="true">⌄</span></Accordion.Trigger>
+      </div></Accordion.Header>
+      <Accordion.Content className="acc-content"><div className="panel">{panel}</div></Accordion.Content>
+    </Accordion.Item>
+  );
+}
+
 const short = (d: Date | string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const dayLabel = (d: string) => {
   const n = Math.round((new Date(d).getTime() - today.getTime()) / 864e5);
@@ -37,7 +52,7 @@ export function App() {
   catList = L.cats;
   const { items, payments } = L;
   const [adding, setAdding] = useState(false);
-  const [paying, setPaying] = useState<Payment | null>(null);
+  const [open, setOpen] = useState(""); // the bill that is expanded
   const [tag, setTag] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const allTags = useMemo(() => [...new Set([...items.flatMap((x) => x.tags), ...payments.flatMap((p) => p.tags ?? [])])].sort(), [items, payments]);
@@ -52,7 +67,7 @@ export function App() {
   const later = useMemo(() => payments.filter((p) => payStatus(p, todayIso) === "overdue" && p.dueDate.slice(0, 7) !== todayIso.slice(0, 7)).sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [payments]);
   const [saveError, setSaveError] = useState("");
   const snooze = async (id: string, until: string | null) => {
-    try { setSaveError(""); await L.snooze(id, until); setPaying(null); }
+    try { setSaveError(""); await L.snooze(id, until); setOpen(""); }
     catch (e) { setSaveError((e as Error).message); }
   };
   /** Colour of a plan = its open bill (the plan itself has no date to be late on). */
@@ -60,15 +75,29 @@ export function App() {
     const open = payments.filter((p) => p.eventId === x.id && !p.paidDate).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
     return open ? payStatus(open, todayIso) : "paid";
   };
-  const [noting, setNoting] = useState<Payment | null>(null);
   const saveNote = async (id: string, note: string) => {
-    try { setSaveError(""); await L.setNote(id, note); setNoting(null); }
+    try { setSaveError(""); await L.setNote(id, note); setOpen(""); }
     catch (e) { setSaveError((e as Error).message); }
   };
   const pay = async (id: string, amountPaise: number, date: string, cardEventId: string | null, note: string) => {
-    try { setSaveError(""); await L.pay(id, amountPaise, date, cardEventId, note); setPaying(null); }
+    try { setSaveError(""); await L.pay(id, amountPaise, date, cardEventId, note); setOpen(""); }
     catch (e) { setSaveError((e as Error).message); }
   };
+  /** The form that opens inside a bill: pay it (open bills) or edit its note (paid bills). */
+  const panelFor = (p: Payment | undefined): React.ReactNode =>
+    !p ? null : p.paidDate
+      ? <PaidPanel p={p} onSave={saveNote} onClose={() => setOpen("")} />
+      : <PayPanel p={p} cards={v.cards} isBill={v.isBill(p)} lastCard={lastCard(payments, p)} typical={typicalAmount(payments, p.eventId)} onClose={() => setOpen("")} onSave={pay} onSnooze={snooze} />;
+  /** "+ Add" opens this form in place instead of a pop-up. */
+  const addPanel = (
+    <Collapsible.Root open={adding} onOpenChange={setAdding}>
+      <Collapsible.Content className="acc-content"><div className="card panel">
+        <AddSheet onClose={() => setAdding(false)}
+          onSaveItem={async (x) => { try { setSaveError(""); await L.addItem(x); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }}
+          onSaveOnce={async (p) => { try { setSaveError(""); await L.addOnce(p); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }} />
+      </div></Collapsible.Content>
+    </Collapsible.Root>
+  );
   const expected = month.expected;
   const ringPct = expected > 0 ? Math.min(month.paid / expected, 1) : 0;
   const unpaidCount = month.list.filter((p) => !p.paidDate).length + month.plannedCount;
@@ -101,8 +130,9 @@ export function App() {
                 {!isNow && <button className="linkbtn" onClick={() => setCur(new Date(today.getFullYear(), today.getMonth(), 1))}>Today</button>}
               </div>
             </div>
-            <button className="primary addbtn" onClick={() => setAdding(true)} aria-label="Add expense">+ Add</button>
+            <button className="primary addbtn" onClick={() => setAdding(!adding)} aria-label="Add expense" aria-expanded={adding}>{adding ? "Close" : "+ Add"}</button>
           </div>
+          {addPanel}
           <div className="card ringcard">
             <div className="ring">
               <svg width="176" height="176" viewBox="0 0 176 176" aria-hidden="true">
@@ -123,37 +153,33 @@ export function App() {
           <StatusLegend />
           <div className="sechead"><h2>Bills in {cur.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</h2></div>
           {month.entries.length === 0 && <div className="card k">Nothing on the ledger for this month.</div>}
+          <Accordion.Root type="single" collapsible value={open} onValueChange={setOpen}>
           {[...month.entries].sort((x, y) => STATUS_ORDER[entryStatus(x, x.date)] - STATUS_ORDER[entryStatus(y, y.date)] || x.date.localeCompare(y.date) || x.title.localeCompare(y.title)).map((e, i) => (
-            <div className="card nextrow" key={`${e.date}${e.title}${i}`} onClick={e.status === "paid" && e.payment ? () => setNoting(e.payment!) : undefined} style={e.status === "paid" ? { cursor: "pointer" } : undefined}>
+            <BillRow key={e.payment?.id ?? `${e.date}${e.title}${i}`} id={e.payment?.id ?? ""} panel={panelFor(e.payment)} head={<>
               <div className="grow">
                 <div className="t"><Dot status={entryStatus(e, e.date)} />{e.title}{e.eventId && v.cardIds.has(e.eventId) && <span className="chip">card bill</span>}</div>
                 <div className="k">{short(e.date)} · {e.status === "paid" ? `paid${e.payment?.paidDate ? ` ${short(e.payment.paidDate)}` : ""}` : e.status === "due" ? (isNow ? dayLabel(e.date) : "due") : "planned"}</div>
                 {e.payment?.note && <div className="note">{e.payment.note}</div>}
               </div>
               <div className={`amt${e.status === "paid" ? "" : " guess"}`}>{e.amountPaise === null ? <span className="k">varies</span> : `${e.status === "paid" ? "" : "≈ "}${inr(e.amountPaise)}`}</div>
-              {e.status === "due" && e.payment && <button className="paybtn" onClick={() => setPaying(e.payment!)} aria-label={`Mark ${e.title} paid`}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
-              </button>}
-            </div>
+            </>} />
           ))}
           {isNow && later.length > 0 && (
           <>
           <div className="sechead"><h2>Overdue from earlier months</h2>{later.length > 3 && <button className="linkbtn" onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : `See all ${later.length}`}</button>}</div>
           {(showAll ? later : later.slice(0, 3)).map((p) => (
-            <div className="card nextrow" key={p.id}>
+            <BillRow key={p.id} id={p.id} panel={panelFor(p)} head={<>
               <div className="grow">
                 <div className="t"><Dot status={payStatus(p, todayIso)} />{p.title}{!p.eventId && <span className="chip">one-time</span>}{v.isBill(p) && <span className="chip">card bill</span>}{p.dueDate.slice(0, 7) !== iso(today).slice(0, 7) && <span className="chip">{new Date(`${p.dueDate}T12:00:00`).toLocaleDateString("en-IN", { month: "short" })} bill</span>}</div>
                 <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{short(p.dueDate)} · {dayLabel(p.dueDate)}</div>
                 {p.note && <div className="note">{p.note}</div>}
               </div>
               <div className={`amt${p.isEstimate ? " guess" : ""}`}>{p.isEstimate ? "≈ " : ""}{inr(v.isBill(p) ? v.cash(p) : p.amountPaise)}{p.isEstimate && <div className="k est">{v.isBill(p) && v.chargedTo(p.id) > 0 ? `incl. ${inr(v.chargedTo(p.id))} on card` : "estimate"}</div>}</div>
-              <button className="paybtn" onClick={() => setPaying(p)} aria-label={`Mark ${p.title} paid`}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
-              </button>
-            </div>
+            </>} />
           ))}
           </>
           )}
+          </Accordion.Root>
           <h2>Last 6 months and forecast</h2>
           <div className="card bars">
             {totals.map((t) => <Bar key={t.key} label={monthLabel(t.key)} value={t.paid} max={max} />)}
@@ -162,11 +188,12 @@ export function App() {
         </>
       )}
 
-      {tab === "calendar" && <CalendarView items={items} payments={payments} onPay={setPaying} />}
+      {tab === "calendar" && <CalendarView items={items} payments={payments} open={open} setOpen={setOpen} panelFor={panelFor} />}
 
       {tab === "items" && (
         <>
-          <button className="primary" onClick={() => setAdding(true)}>+ Add expense or plan</button>
+          <button className="primary" onClick={() => setAdding(!adding)} aria-expanded={adding}>{adding ? "Close" : "+ Add expense or plan"}</button>
+          {addPanel}
           <div>{allTags.map((t) => <span key={t} className={`chip ${tag === t ? "on" : ""}`} onClick={() => setTag(tag === t ? null : t)}>#{t}</span>)}</div>
           {labels.map((l) => {
             const list = items.filter((x) => recurrenceLabel(x.recurrence) === l && (!tag || x.tags.includes(tag)));
@@ -219,11 +246,6 @@ export function App() {
         </>
       )}
 
-      {noting && <NoteSheet p={noting} onSave={saveNote} onClose={() => setNoting(null)} />}
-      {paying && <PaySheet p={paying} cards={v.cards} isBill={v.isBill(paying)} lastCard={lastCard(payments, paying)} typical={typicalAmount(payments, paying.eventId)} onClose={() => setPaying(null)} onSave={pay} onSnooze={snooze} />}
-      {adding && <AddSheet onClose={() => setAdding(false)}
-        onSaveItem={async (x) => { try { setSaveError(""); await L.addItem(x); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }}
-        onSaveOnce={async (p) => { try { setSaveError(""); await L.addOnce(p); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }} />}
       <nav className="nav">
         {(["home", "calendar", "items", "forecast"] as Tab[]).map((t) => (
           <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t === "home" ? "Home" : t === "calendar" ? "Calendar" : t === "items" ? "Plans" : "Forecast"}</button>
@@ -261,7 +283,7 @@ function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventIt
       defaultAmountPaise: paise, remindDaysBefore: Number(f.remind) || 0, active: true, isCardBill: f.card });
   };
   return (
-    <div className="card" style={{ position: "fixed", inset: "auto 12px 70px", maxWidth: 456, margin: "0 auto", boxShadow: "0 10px 40px #0006", maxHeight: "75vh", overflow: "auto" }}>
+    <div>
       <b>New expense or plan</b>
       <label>Name</label><input value={f.name} onChange={(e) => set("name", e.target.value)} />
       <label>Amount in ₹ (empty if it varies; you can edit it when paying)</label><input inputMode="numeric" value={f.amount} onChange={(e) => set("amount", e.target.value)} />
@@ -286,14 +308,13 @@ function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventIt
   );
 }
 
-function NoteSheet({ p, onSave, onClose }: { p: Payment; onSave: (id: string, note: string) => void; onClose: () => void }) {
+function PaidPanel({ p, onSave, onClose }: { p: Payment; onSave: (id: string, note: string) => void; onClose: () => void }) {
   const [note, setNote] = useState(p.note ?? "");
   return (
-    <div className="card" style={{ position: "fixed", inset: "auto 12px 70px", maxWidth: 456, margin: "0 auto", boxShadow: "0 10px 40px #0006" }}>
-      <b>{p.title}</b>
-      <div className="k">{inr(p.amountPaise)} · paid {p.paidDate ? short(p.paidDate) : ""}</div>
+    <div>
+      <div className="k">{inr(p.amountPaise)} · paid {p.paidDate ? short(p.paidDate) : ""}{p.method ? ` · ${p.method}` : ""}</div>
       <label>Note</label>
-      <textarea autoFocus rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. includes extra for renovation" />
+      <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. includes extra for renovation" />
       <div className="row" style={{ border: 0 }}>
         <button onClick={onClose}>Cancel</button>
         <button className="primary" onClick={() => onSave(p.id, note)}>Save note</button>
@@ -309,17 +330,17 @@ function lastCard(payments: Payment[], p: Payment): string {
   return payments.find((x) => x.id === prev?.cardPaymentId)?.eventId ?? "";
 }
 
-function PaySheet({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClose }: { p: Payment; cards: EventItem[]; isBill: boolean; lastCard: string; typical: number | null; onSave: (id: string, paise: number, date: string, cardEventId: string | null, note: string) => void; onSnooze: (id: string, until: string | null) => void; onClose: () => void }) {
+function PayPanel({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClose }: { p: Payment; cards: EventItem[]; isBill: boolean; lastCard: string; typical: number | null; onSave: (id: string, paise: number, date: string, cardEventId: string | null, note: string) => void; onSnooze: (id: string, until: string | null) => void; onClose: () => void }) {
   const [card, setCard] = useState(lastCard);
   const [note, setNote] = useState(p.note ?? "");
   const [until, setUntil] = useState(p.snoozedUntil ?? iso(new Date(today.getTime() + 7 * 864e5)));
   const [amount, setAmount] = useState(p.amountPaise ? String(Math.round(p.amountPaise / 100)) : "");
   const [date, setDate] = useState(iso(today));
   return (
-    <div className="card" style={{ position: "fixed", inset: "auto 12px 70px", maxWidth: 456, margin: "0 auto", boxShadow: "0 10px 40px #0006" }}>
-      <b>Mark {p.title} as paid</b>
+    <div>
+      <b>Mark as paid</b>
       <label>Amount paid in ₹ (edit if the bill differs)</label>
-      <input autoFocus inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+      <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
       <div className="k">{p.isEstimate ? "Estimated amount. " : ""}{typical ? `Recent average ${inr(typical)}.` : ""}</div>
       <label>Paid on</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       <label>Note (optional)</label><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. includes extra for renovation" />
@@ -348,7 +369,7 @@ function PaySheet({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClo
   );
 }
 
-function CalendarView({ items, payments, onPay }: { items: EventItem[]; payments: Payment[]; onPay: (p: Payment) => void }) {
+function CalendarView({ items, payments, open, setOpen, panelFor }: { items: EventItem[]; payments: Payment[]; open: string; setOpen: (v: string) => void; panelFor: (p: Payment | undefined) => React.ReactNode }) {
   const [cursor, setCursor] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [sel, setSel] = useState(iso(today));
   const [showG, setShowG] = useState(true);
@@ -388,15 +409,17 @@ function CalendarView({ items, payments, onPay }: { items: EventItem[]; payments
         </label>
       </div>
       <h2>{short(sel)}</h2>
-      <div className="card">
-        {dayEntries.length + dayG.length === 0 && <div className="k">Nothing on this day.</div>}
+      <div>
+        {dayEntries.length + dayG.length === 0 && <div className="card k">Nothing on this day.</div>}
+        <Accordion.Root type="single" collapsible value={open} onValueChange={setOpen}>
         {dayEntries.map((e, i) => (
-          <div className="row" key={i}>
-            <div><Dot status={entryStatus(e, sel)} />{e.title}<div className="k">{e.status === "paid" ? "paid" : e.payment?.snoozedUntil && e.payment.snoozedUntil >= todayIso ? `snoozed until ${short(e.payment.snoozedUntil)}` : e.status === "due" ? dayLabel(sel) : "planned"}</div></div>
-            <div>{e.amountPaise === null ? <span className="k">varies</span> : inr(e.amountPaise)} {e.status === "due" && e.payment && <button onClick={() => onPay(e.payment!)}>Paid</button>}</div>
-          </div>
+          <BillRow key={e.payment?.id ?? i} id={e.payment?.id ?? ""} panel={panelFor(e.payment)} head={<>
+            <div className="grow"><Dot status={entryStatus(e, sel)} />{e.title}<div className="k">{e.status === "paid" ? "paid" : e.payment?.snoozedUntil && e.payment.snoozedUntil >= todayIso ? `snoozed until ${short(e.payment.snoozedUntil)}` : e.status === "due" ? dayLabel(sel) : "planned"}</div>{e.payment?.note && <div className="note">{e.payment.note}</div>}</div>
+            <div className={`amt${e.status === "paid" ? "" : " guess"}`}>{e.amountPaise === null ? <span className="k">varies</span> : inr(e.amountPaise)}</div>
+          </>} />
         ))}
-        {dayG.map((e) => <div className="row" key={e.id}><div>◆ {e.title}<div className="k">Google Calendar{e.time ? ` · ${e.time}` : ""}</div></div></div>)}
+        </Accordion.Root>
+        {dayG.map((e) => <div className="card row" key={e.id}><div>◆ {e.title}<div className="k">Google Calendar{e.time ? ` · ${e.time}` : ""}</div></div></div>)}
       </div>
     </>
   );
