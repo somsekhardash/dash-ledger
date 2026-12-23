@@ -72,7 +72,8 @@ export function useLedger() {
   const addOnce = async (p: Payment) => {
     if (!liveMode) return setPayments((s) => [...s, p]);
     const d = await gql<any>(`mutation($i: PaymentInput!) { createPayment(input: $i) { ${PAY} } }`, { i: {
-      title: p.title, categoryId: p.categoryId || null, tags: p.tags ?? [], dueDate: p.dueDate, expectedAmountPaise: p.amountPaise || null } });
+      title: p.title, categoryId: p.categoryId || null, tags: p.tags ?? [], dueDate: p.dueDate, note: p.note ?? null,
+      ...(p.paidDate ? { paidDate: p.paidDate, amountPaise: p.amountPaise } : { expectedAmountPaise: p.amountPaise || null }) } });
     setPayments((s) => [...s, toPayment(d.createPayment)]);
   };
 

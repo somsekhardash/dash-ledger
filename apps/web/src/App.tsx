@@ -290,14 +290,16 @@ const presetKey = (r: Recurrence) => Object.entries(presets).find(([, v]) => v &
 /** The new-plan form; with `edit` it changes an existing plan instead. */
 function AddSheet({ onSaveItem, onSaveOnce, onClose, edit }: { onSaveItem: (x: EventItem) => void; onSaveOnce?: (p: Payment) => void; onClose: () => void; edit?: EventItem }) {
   const nd = edit ? iso(nextDue(edit, today)) : "";
-  const [f, setF] = useState(edit ? { name: edit.name, amount: edit.defaultAmountPaise === null ? "" : String(edit.defaultAmountPaise / 100), repeat: presetKey(edit.recurrence), n: String(edit.recurrence.interval), unit: edit.recurrence.unit, date: nd, categoryId: edit.categoryId, remind: String(edit.remindDaysBefore), tags: edit.tags.map((t) => `#${t}`).join(", "), card: !!edit.isCardBill }
-    : { name: "", amount: "", repeat: "MONTHLY", n: "50", unit: "DAY", date: iso(today), categoryId: getCats()[0]?.id ?? "", remind: "3", tags: "", card: false });
+  const [f, setF] = useState(edit ? { name: edit.name, amount: edit.defaultAmountPaise === null ? "" : String(edit.defaultAmountPaise / 100), repeat: presetKey(edit.recurrence), n: String(edit.recurrence.interval), unit: edit.recurrence.unit, date: nd, categoryId: edit.categoryId, remind: String(edit.remindDaysBefore), tags: edit.tags.map((t) => `#${t}`).join(", "), card: !!edit.isCardBill, note: "" }
+    : { name: "", amount: "", repeat: "MONTHLY", n: "50", unit: "DAY", date: iso(today), categoryId: getCats()[0]?.id ?? "", remind: "3", tags: "", card: false, note: "" });
+  const [paidChoice, setPaidChoice] = useState<boolean | null>(null); // null = decide from the date
   const set = (k: string, v: string | boolean) => setF((s) => ({ ...s, [k]: v }));
   const tags = f.tags.split(",").map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean);
+  const paidNow = paidChoice ?? f.date <= iso(today); // a past or today date means it is already paid
   const save = () => {
     const paise = f.amount ? Math.round(Number(f.amount) * 100) : null;
     if (f.repeat === "ONCE" && onSaveOnce) return onSaveOnce({ id: `o${Date.now()}`, eventId: null, title: f.name, categoryId: f.categoryId, tags,
-      amountPaise: paise ?? 0, dueDate: f.date, paidDate: null, isEstimate: true });
+      amountPaise: paise ?? 0, dueDate: f.date, paidDate: paidNow ? f.date : null, isEstimate: !paidNow, note: f.note.trim() || undefined });
     const recurrence = f.repeat === "CUSTOM" ? { unit: f.unit as Recurrence["unit"], interval: Math.max(1, Number(f.n) || 1) } : presets[f.repeat]!;
     if (edit) return onSaveItem({ ...edit, name: f.name.trim(), categoryId: f.categoryId, tags, recurrence, startDate: f.date !== nd ? f.date : edit.startDate,
       defaultAmountPaise: paise, remindDaysBefore: Number(f.remind) || 0, isCardBill: f.card });
@@ -318,10 +320,13 @@ function AddSheet({ onSaveItem, onSaveOnce, onClose, edit }: { onSaveItem: (x: E
         <input inputMode="numeric" value={f.n} onChange={(e) => set("n", e.target.value)} />
         <select value={f.unit} onChange={(e) => set("unit", e.target.value)}><option value="DAY">days</option><option value="WEEK">weeks</option><option value="MONTH">months</option><option value="YEAR">years</option></select>
       </div>}
-      <label>{f.repeat === "ONCE" ? "Due date" : "Next due date"}</label><input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} />
+      <label>{f.repeat === "ONCE" ? (paidNow ? "Paid on" : "Due date") : "Next due date"}</label><input type="date" value={f.date} onChange={(e) => set("date", e.target.value)} />
+      {f.repeat === "ONCE" && <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <input type="checkbox" style={{ width: "auto" }} checked={paidNow} onChange={(e) => setPaidChoice(e.target.checked)} />Already paid on this date</label>}
       <label>Category</label>
       <select value={f.categoryId} onChange={(e) => set("categoryId", e.target.value)}>{getCats().map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
       <label>Tags (comma separated)</label><input value={f.tags} onChange={(e) => set("tags", e.target.value)} placeholder="home, car" />
+      {f.repeat === "ONCE" && <><label>Note (optional, e.g. who you paid and for what)</label><input value={f.note} onChange={(e) => set("note", e.target.value)} /></>}
       {f.repeat !== "ONCE" && <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <input type="checkbox" style={{ width: "auto" }} checked={f.card} onChange={(e) => set("card", e.target.checked)} />This is a credit card bill (bills paid with this card won't be counted twice)</label>}
       {f.repeat !== "ONCE" && <><label>Remind me (days before)</label><input inputMode="numeric" value={f.remind} onChange={(e) => set("remind", e.target.value)} /></>}
