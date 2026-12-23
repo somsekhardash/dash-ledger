@@ -41,7 +41,7 @@ input, select { width:100%; font:inherit; padding:9px; border-radius:10px; borde
 .duo { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; } .duo .card { margin:0; padding:12px 14px; } .duo .v { font-size:18px; }
 .sechead { display:flex; align-items:center; justify-content:space-between; } .sechead .linkbtn { float:none; margin-top:12px; color:var(--accent); font-weight:600; min-height:44px; }
 .nextrow { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
-.grow { flex:1; min-width:0; } .nextrow .t { font-weight:600; } .amt { text-align:right; font-weight:600; } .est { color:#b45309; font-weight:500; }
+.grow { flex:1; min-width:0; } .nextrow .t { font-weight:600; } .amt { text-align:right; font-weight:600; } .est { color:var(--muted); font-weight:400; font-size:11px; }
 .paybtn { width:44px; height:44px; padding:0; display:flex; align-items:center; justify-content:center; border-radius:12px; background:color-mix(in srgb,var(--accent) 12%,var(--card)); color:var(--accent); border-color:color-mix(in srgb,var(--accent) 35%,var(--line)); }
 
 /* calendar legend */
@@ -54,3 +54,5 @@ input, select { width:100%; font:inherit; padding:9px; border-radius:10px; borde
 .navbtn{width:36px;height:36px;border-radius:50%;padding:0;font-size:22px;line-height:1;display:flex;align-items:center;justify-content:center}
 
 .snoozebox{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+
+.guess{font-weight:400;font-size:14px;color:var(--muted)}

@@ -124,7 +124,7 @@ export function App() {
                 <div className="t"><Dot status={payStatus(p, todayIso)} />{p.title}{!p.eventId && <span className="chip">one-time</span>}{v.isBill(p) && <span className="chip">card bill</span>}</div>
                 <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{short(p.dueDate)} · {dayLabel(p.dueDate)}</div>
               </div>
-              <div className="amt">{p.isEstimate ? "≈ " : ""}{inr(v.isBill(p) ? v.cash(p) : p.amountPaise)}{p.isEstimate && <div className="k est">{v.isBill(p) && v.chargedTo(p.id) > 0 ? `incl. ${inr(v.chargedTo(p.id))} on card` : "estimate"}</div>}</div>
+              <div className={`amt${p.isEstimate ? " guess" : ""}`}>{p.isEstimate ? "≈ " : ""}{inr(v.isBill(p) ? v.cash(p) : p.amountPaise)}{p.isEstimate && <div className="k est">{v.isBill(p) && v.chargedTo(p.id) > 0 ? `incl. ${inr(v.chargedTo(p.id))} on card` : "estimate"}</div>}</div>
               <button className="paybtn" onClick={() => setPaying(p)} aria-label={`Mark ${p.title} paid`}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
               </button>
@@ -141,7 +141,7 @@ export function App() {
                 <div className="t"><Dot status={entryStatus(e, e.date)} />{e.title}{e.eventId && v.cardIds.has(e.eventId) && <span className="chip">card bill</span>}</div>
                 <div className="k">{short(e.date)} · {e.status === "paid" ? `paid${e.payment?.paidDate ? ` ${short(e.payment.paidDate)}` : ""}` : e.status === "due" ? "due" : "planned"}</div>
               </div>
-              <div className="amt">{e.amountPaise === null ? <span className="k">varies</span> : `${e.status === "paid" ? "" : "≈ "}${inr(e.amountPaise)}`}</div>
+              <div className={`amt${e.status === "paid" ? "" : " guess"}`}>{e.amountPaise === null ? <span className="k">varies</span> : `${e.status === "paid" ? "" : "≈ "}${inr(e.amountPaise)}`}</div>
               {e.status === "due" && e.payment && <button className="paybtn" onClick={() => setPaying(e.payment!)} aria-label={`Mark ${e.title} paid`}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
               </button>}
@@ -185,7 +185,7 @@ export function App() {
                   <div><Dot status={payStatus(p, todayIso)} />{p.title}
                     <div className="k">{short(p.dueDate)} · {p.paidDate ? "paid" : dayLabel(p.dueDate)}</div>
                     {p.tags?.map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
-                  <div>{p.isEstimate ? "≈ " : ""}{inr(p.amountPaise)}</div>
+                  <div className={p.isEstimate ? "guess" : ""}>{p.isEstimate ? "≈ " : ""}{inr(p.amountPaise)}</div>
                 </div>
               ))}
             </div></div>
