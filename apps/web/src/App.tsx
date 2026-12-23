@@ -197,7 +197,11 @@ export function App() {
                   <div className="row" key={x.id}>
                     <div><Dot status={planStatus(x)} />{x.name}
                       <div className="k">{cat(x.categoryId).name} · next {short(nextDue(x, today))} · remind {x.remindDaysBefore}d before</div>
-                      {x.tags.map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
+                      {x.tags.map((t) => <span className="chip" key={t}>#{t}</span>)}
+                      <div className="hist">
+                        {payments.filter((p) => p.eventId === x.id && p.paidDate).sort((a, b) => b.paidDate!.localeCompare(a.paidDate!)).slice(0, 5)
+                          .map((p) => <div key={p.id}><span>{short(p.paidDate!)}</span><span>{inr(p.amountPaise)}</span></div>)}
+                      </div></div>
                     <div>{x.defaultAmountPaise === null ? <span className="k">varies</span> : inr(x.defaultAmountPaise)}</div>
                   </div>
                 ))}

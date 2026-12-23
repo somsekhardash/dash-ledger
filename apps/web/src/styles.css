@@ -76,3 +76,7 @@ div.billhead{cursor:default}
 @keyframes accDown{from{height:0}to{height:var(--radix-accordion-content-height, var(--radix-collapsible-content-height))}}
 @keyframes accUp{from{height:var(--radix-accordion-content-height, var(--radix-collapsible-content-height))}to{height:0}}
 @media (prefers-reduced-motion:reduce){.acc-content[data-state]{animation:none}}
+
+.hist{margin-top:6px;font-size:12px;color:#64748b}
+.hist div{display:flex;justify-content:space-between;gap:16px;padding:2px 0;border-top:1px dashed #e2e8f0}
+.hist div:first-child{margin-top:2px}
