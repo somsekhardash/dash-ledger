@@ -103,7 +103,10 @@ export async function updateEvent(userId: string, id: string, input: EventInput)
   await assertOwnedEvent(userId, id);
   const data = eventData(input);
   await assertOwnedCategory(userId, data.categoryId);
-  return prisma.event.update({ where: { id }, data });
+  const ev = await prisma.event.update({ where: { id }, data });
+  // payments carry a copy of the plan's name, category and tags: keep them in step
+  await prisma.payment.updateMany({ where: { eventId: id, userId }, data: { title: ev.name, categoryId: ev.categoryId, tags: ev.tags } });
+  return ev;
 }
 
 export async function deleteEvent(userId: string, id: string) {

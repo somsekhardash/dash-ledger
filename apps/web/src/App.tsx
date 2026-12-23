@@ -50,6 +50,7 @@ const dayLabel = (d: string) => {
 export function App() {
   const [tab, setTab] = useState<Tab>("home");
   const L = useLedger();
+  const [editPlan, setEditPlan] = useState("");
   catList = L.cats;
   const { items } = L;
   const closedIds = new Set(items.filter((i) => !i.active).map((i) => i.id));
@@ -197,16 +198,18 @@ export function App() {
             return list.length > 0 && (
               <div key={l}><h2>{l}</h2><div className="card">
                 {list.map((x) => (
-                  <div className="row" key={x.id}>
+                  <div key={x.id}><div className="row">
                     <div><Dot status={planStatus(x)} />{x.name}
                       <div className="k">{cat(x.categoryId).name} · next {short(nextDue(x, today))} · remind {x.remindDaysBefore}d before</div>
                       {x.tags.map((t) => <span className="chip" key={t}>#{t}</span>)}
                       <div className="hist">
-                        {payments.filter((p) => p.eventId === x.id && p.paidDate).filter((p) => p.paidDate! >= sixMonthsAgo).sort((a, b) => b.paidDate!.localeCompare(a.paidDate!))
+                        {payments.filter((p) => p.eventId === x.id && p.paidDate).filter((p) => periodDays(x.recurrence) > 40 || p.paidDate! >= sixMonthsAgo).sort((a, b) => b.paidDate!.localeCompare(a.paidDate!)).slice(0, 5)
                           .map((p) => <div key={p.id}><span>{short(p.paidDate!)}</span><span>{inr(p.amountPaise)}</span></div>)}
                       </div></div>
                     <div>{x.defaultAmountPaise === null ? <span className="k">varies</span> : inr(x.defaultAmountPaise)}
-                      <button className="linkbtn" style={{ float: "none", display: "block", marginLeft: "auto", whiteSpace: "nowrap" }} onClick={() => L.setActive(x, false).catch((e) => setSaveError((e as Error).message))}>Close plan</button></div>
+                      <button className="linkbtn" style={{ float: "none", display: "block", marginLeft: "auto" }} onClick={() => setEditPlan(editPlan === x.id ? "" : x.id)}>{editPlan === x.id ? "Hide" : "Edit"}</button></div>
+                  </div>
+                  {editPlan === x.id && <div className="panel"><EditPlan x={x} onSave={async (n) => { try { setSaveError(""); await L.saveItem(n); setEditPlan(""); } catch (e) { setSaveError((e as Error).message); } }} onClose={() => setEditPlan("")} /></div>}
                   </div>
                 ))}
               </div></div>
@@ -281,6 +284,28 @@ const presets: Record<string, Recurrence | null> = {
   ONCE: null, WEEKLY: { unit: "WEEK", interval: 1 }, MONTHLY: { unit: "MONTH", interval: 1 }, QUARTERLY: { unit: "MONTH", interval: 3 },
   HALF_YEARLY: { unit: "MONTH", interval: 6 }, YEARLY: { unit: "YEAR", interval: 1 },
 };
+
+function EditPlan({ x, onSave, onClose }: { x: EventItem; onSave: (x: EventItem) => void; onClose: () => void }) {
+  const [f, setF] = useState({ name: x.name, amount: x.defaultAmountPaise === null ? "" : String(x.defaultAmountPaise / 100), categoryId: x.categoryId, tags: x.tags.map((t) => `#${t}`).join(", "), remind: String(x.remindDaysBefore) });
+  const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
+  const tags = f.tags.split(",").map((t) => t.trim().replace(/^#/, "").toLowerCase()).filter(Boolean);
+  return (
+    <div>
+      <b>Edit plan</b>
+      <label>Name</label><input value={f.name} onChange={(e) => set("name", e.target.value)} />
+      <label>Default amount in ₹ (empty if it varies)</label><input inputMode="decimal" value={f.amount} onChange={(e) => set("amount", e.target.value)} />
+      <label>Category</label>
+      <select value={f.categoryId} onChange={(e) => set("categoryId", e.target.value)}>{getCats().map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+      <label>Tags (comma separated)</label><input value={f.tags} onChange={(e) => set("tags", e.target.value)} placeholder="#recharge, #family" />
+      <label>Remind days before</label><input inputMode="numeric" value={f.remind} onChange={(e) => set("remind", e.target.value)} />
+      <div style={{ display: "flex", gap: 8, justifyContent: "space-between", marginTop: 12 }}>
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" disabled={!f.name.trim()} onClick={() => onSave({ ...x, name: f.name.trim(), defaultAmountPaise: f.amount.trim() ? Math.round(Number(f.amount) * 100) : null, categoryId: f.categoryId, tags, remindDaysBefore: Number(f.remind) || 0 })}>Save changes</button>
+      </div>
+      <button className="linkbtn" style={{ float: "none", marginTop: 8 }} onClick={() => onSave({ ...x, active: false })}>Close this plan</button>
+    </div>
+  );
+}
 
 function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventItem) => void; onSaveOnce: (p: Payment) => void; onClose: () => void }) {
   const [f, setF] = useState({ name: "", amount: "", repeat: "MONTHLY", n: "50", unit: "DAY", date: iso(today), categoryId: getCats()[0]?.id ?? "", remind: "3", tags: "", card: false });

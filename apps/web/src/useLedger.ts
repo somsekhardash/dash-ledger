@@ -76,17 +76,21 @@ export function useLedger() {
     setPayments((s) => [...s, toPayment(d.createPayment)]);
   };
 
-  /** Close a plan (stops new bills and reminders) or reopen it. Past payments are kept. */
-  const setActive = async (x: EventItem, active: boolean) => {
+  /** Save changes to a plan (name, amount, tags, category, reminder, open/closed). Past payments are kept. */
+  const saveItem = async (x: EventItem) => {
     if (liveMode) {
       await gql<any>(`mutation($id: ID!, $i: EventInput!) { updateEvent(id: $id, input: $i) { id } }`, { id: x.id, i: {
         name: x.name, kind: x.kind, categoryId: x.categoryId || null, tags: x.tags,
         recurrenceUnit: x.recurrence.unit, recurrenceInterval: x.recurrence.interval, startDate: x.startDate, endDate: x.endDate ?? null,
-        defaultAmountPaise: x.defaultAmountPaise, remindDaysBefore: x.remindDaysBefore, active, isCardBill: !!x.isCardBill, note: x.note ?? null } });
+        defaultAmountPaise: x.defaultAmountPaise, remindDaysBefore: x.remindDaysBefore, active: x.active, isCardBill: !!x.isCardBill, note: x.note ?? null } });
+      await load(); // payments carry a copy of the name and tags
+    } else {
+      setItems((s) => s.map((i) => (i.id === x.id ? x : i)));
+      setPayments((ps) => ps.map((p) => (p.eventId === x.id ? { ...p, title: x.name, categoryId: x.categoryId, tags: x.tags } : p)));
     }
-    setItems((s) => s.map((i) => (i.id === x.id ? { ...i, active } : i)));
   };
+  const setActive = (x: EventItem, active: boolean) => saveItem({ ...x, active });
 
-  return { cats, cat, items, payments, loading, error, reload: load, pay, snooze, setNote, addItem, addOnce, setActive };
+  return { cats, cat, items, payments, loading, error, reload: load, pay, snooze, setNote, addItem, addOnce, setActive, saveItem };
 }
 export type { Recurrence };
