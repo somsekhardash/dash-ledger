@@ -52,11 +52,14 @@ export function thisMonth(payments: Payment[], today: Date, v: LedgerView) {
   return { paid, due, expected, list };
 }
 
-/** Suggested amount for a bill: average of its last 6 paid amounts. */
+/** Suggested amount for a bill: the middle value of its last 6 paid amounts, so one-off extras don't skew it. */
 export const typicalAmount = (payments: Payment[], eventId: string | null) => {
-  const last = payments.filter((p) => p.eventId === eventId && p.paidDate).sort((a, b) => b.dueDate.localeCompare(a.dueDate)).slice(0, 6);
-  return last.length ? Math.round(last.reduce((s, p) => s + p.amountPaise, 0) / last.length) : null;
+  const v = payments.filter((p) => p.eventId === eventId && p.paidDate).sort((a, b) => b.dueDate.localeCompare(a.dueDate)).slice(0, 6).map((p) => p.amountPaise).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = v.length >> 1;
+  return Math.round(v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2);
 };
+
 
 export const upcoming = (payments: Payment[], today: Date, days = 30) =>
   payments.filter((p) => !p.paidDate && new Date(p.dueDate) <= new Date(today.getTime() + days * 864e5))

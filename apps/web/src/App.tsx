@@ -352,7 +352,7 @@ function PayPanel({ p, cards, isBill, lastCard, typical, nextOpen, onSave, onSno
       <b>{paid ? "Edit payment" : "Mark as paid"}</b>
       <label>Amount paid in ₹{paid ? "" : " (edit if the bill differs)"}</label>
       <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-      <div className="k">{!paid && p.isEstimate ? "Estimated amount. " : ""}{typical ? `Average of recent payments ${inr(typical)}.` : ""}</div>
+      <div className="k">{!paid && p.isEstimate ? "Estimated amount. " : ""}{typical ? `Typical of recent payments ${inr(typical)}.` : ""}</div>
       <label>Paid on</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       <label>Note (optional)</label><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. includes extra for renovation" />
       {!!p.eventId && !isBill && <><label>Next due date (optional, e.g. when this recharge expires)</label><input type="date" value={nextDue} min={date} onChange={(e) => setNextDue(e.target.value)} /></>}
