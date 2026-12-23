@@ -51,7 +51,9 @@ export function App() {
   const [tab, setTab] = useState<Tab>("home");
   const L = useLedger();
   catList = L.cats;
-  const { items, payments } = L;
+  const { items } = L;
+  const closedIds = new Set(items.filter((i) => !i.active).map((i) => i.id));
+  const payments = L.payments.filter((p) => p.paidDate || !p.eventId || !closedIds.has(p.eventId)); // a closed plan has no open bills
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState(""); // the bill that is expanded
   const [tag, setTag] = useState<string | null>(null);
@@ -191,7 +193,7 @@ export function App() {
           {addPanel}
           <div>{allTags.map((t) => <span key={t} className={`chip ${tag === t ? "on" : ""}`} onClick={() => setTag(tag === t ? null : t)}>#{t}</span>)}</div>
           {labels.map((l) => {
-            const list = items.filter((x) => recurrenceLabel(x.recurrence) === l && (!tag || x.tags.includes(tag)));
+            const list = items.filter((x) => x.active && recurrenceLabel(x.recurrence) === l && (!tag || x.tags.includes(tag)));
             return list.length > 0 && (
               <div key={l}><h2>{l}</h2><div className="card">
                 {list.map((x) => (
@@ -203,12 +205,23 @@ export function App() {
                         {payments.filter((p) => p.eventId === x.id && p.paidDate).filter((p) => p.paidDate! >= sixMonthsAgo).sort((a, b) => b.paidDate!.localeCompare(a.paidDate!))
                           .map((p) => <div key={p.id}><span>{short(p.paidDate!)}</span><span>{inr(p.amountPaise)}</span></div>)}
                       </div></div>
-                    <div>{x.defaultAmountPaise === null ? <span className="k">varies</span> : inr(x.defaultAmountPaise)}</div>
+                    <div>{x.defaultAmountPaise === null ? <span className="k">varies</span> : inr(x.defaultAmountPaise)}
+                      <button className="linkbtn" style={{ float: "none", display: "block", marginLeft: "auto", whiteSpace: "nowrap" }} onClick={() => L.setActive(x, false).catch((e) => setSaveError((e as Error).message))}>Close plan</button></div>
                   </div>
                 ))}
               </div></div>
             );
           })}
+          {items.some((x) => !x.active) && (
+            <div><h2>Closed plans</h2><div className="card">
+              {items.filter((x) => !x.active && (!tag || x.tags.includes(tag))).map((x) => (
+                <div className="row" key={x.id} style={{ opacity: 0.7 }}>
+                  <div>{x.name}<div className="k">{cat(x.categoryId).name} · {recurrenceLabel(x.recurrence)} · closed</div></div>
+                  <button className="linkbtn" style={{ float: "none" }} onClick={() => L.setActive(x, true).catch((e) => setSaveError((e as Error).message))}>Reopen</button>
+                </div>
+              ))}
+            </div></div>
+          )}
           {oneTime.length > 0 && (
             <div><h2>One-time</h2><div className="card">
               {oneTime.map((p) => (

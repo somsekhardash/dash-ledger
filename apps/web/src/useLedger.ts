@@ -76,6 +76,17 @@ export function useLedger() {
     setPayments((s) => [...s, toPayment(d.createPayment)]);
   };
 
-  return { cats, cat, items, payments, loading, error, reload: load, pay, snooze, setNote, addItem, addOnce };
+  /** Close a plan (stops new bills and reminders) or reopen it. Past payments are kept. */
+  const setActive = async (x: EventItem, active: boolean) => {
+    if (liveMode) {
+      await gql<any>(`mutation($id: ID!, $i: EventInput!) { updateEvent(id: $id, input: $i) { id } }`, { id: x.id, i: {
+        name: x.name, kind: x.kind, categoryId: x.categoryId || null, tags: x.tags,
+        recurrenceUnit: x.recurrence.unit, recurrenceInterval: x.recurrence.interval, startDate: x.startDate, endDate: x.endDate ?? null,
+        defaultAmountPaise: x.defaultAmountPaise, remindDaysBefore: x.remindDaysBefore, active, isCardBill: !!x.isCardBill, note: x.note ?? null } });
+    }
+    setItems((s) => s.map((i) => (i.id === x.id ? { ...i, active } : i)));
+  };
+
+  return { cats, cat, items, payments, loading, error, reload: load, pay, snooze, setNote, addItem, addOnce, setActive };
 }
 export type { Recurrence };
