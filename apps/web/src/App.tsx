@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { googleEvents } from "./mock";
 import { useLedger } from "./useLedger";
 import type { Category } from "./types";
-import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, monthSummary, payStatus, STATUS_COLOR, STATUS_LABEL, type Status, recurrenceLabel, typicalAmount, withAverages } from "./selectors";
+import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, type LedgerView, monthSummary, payStatus, STATUS_COLOR, STATUS_LABEL, type Status, recurrenceLabel, typicalAmount, withAverages } from "./selectors";
 import type { EventItem, Payment, Recurrence } from "./types";
 import "./styles.css";
 
@@ -193,6 +193,7 @@ export function App() {
           <button className="primary" onClick={() => setAdding(!adding)} aria-expanded={adding}>{adding ? "Close" : "+ Add expense or plan"}</button>
           {addPanel}
           <div>{allTags.map((t) => <span key={t} className={`chip ${tag === t ? "on" : ""}`} onClick={() => setTag(tag === t ? null : t)}>#{t}</span>)}</div>
+          {tag && <TagSummary tag={tag} payments={payments} v={v} />}
           {labels.map((l) => {
             const list = items.filter((x) => x.active && recurrenceLabel(x.recurrence) === l && (!tag || x.tags.includes(tag)));
             return list.length > 0 && (
@@ -288,6 +289,22 @@ const presets: Record<string, Recurrence | null> = {
 const presetKey = (r: Recurrence) => Object.entries(presets).find(([, v]) => v && v.unit === r.unit && v.interval === r.interval)?.[0] ?? "CUSTOM";
 
 /** The new-plan form; with `edit` it changes an existing plan instead. */
+/** Everything paid under one tag (a project such as #interior): total, by month, and every entry. */
+function TagSummary({ tag, payments, v }: { tag: string; payments: Payment[]; v: LedgerView }) {
+  const list = payments.filter((p) => p.paidDate && p.tags?.includes(tag) && !v.isBill(p)).sort((a, b) => b.paidDate!.localeCompare(a.paidDate!));
+  const total = list.reduce((s, p) => s + p.amountPaise, 0);
+  const months = [...list.reduce((m, p) => m.set(p.paidDate!.slice(0, 7), (m.get(p.paidDate!.slice(0, 7)) ?? 0) + p.amountPaise), new Map<string, number>())].sort((a, b) => b[0].localeCompare(a[0]));
+  return (
+    <div className="card">
+      <div className="row" style={{ border: 0 }}><div><b>#{tag}</b><div className="k">{list.length} payment{list.length === 1 ? "" : "s"} so far</div></div><div><b>{inr(total)}</b></div></div>
+      {list.length > 0 && <>
+        <div className="hist">{months.map(([m, t]) => <div key={m}><span>{new Date(`${m}-01T12:00:00`).toLocaleString("en-IN", { month: "short", year: "numeric" })}</span><span>{inr(t)}</span></div>)}</div>
+        <div className="hist" style={{ marginTop: 10 }}>{list.map((p) => <div key={p.id}><span>{short(p.paidDate!)} · {p.title}{p.note ? ` (${p.note})` : ""}</span><span>{inr(p.amountPaise)}</span></div>)}</div>
+      </>}
+    </div>
+  );
+}
+
 function AddSheet({ onSaveItem, onSaveOnce, onClose, edit }: { onSaveItem: (x: EventItem) => void; onSaveOnce?: (p: Payment) => void; onClose: () => void; edit?: EventItem }) {
   const nd = edit ? iso(nextDue(edit, today)) : "";
   const [f, setF] = useState(edit ? { name: edit.name, amount: edit.defaultAmountPaise === null ? "" : String(edit.defaultAmountPaise / 100), repeat: presetKey(edit.recurrence), n: String(edit.recurrence.interval), unit: edit.recurrence.unit, date: nd, categoryId: edit.categoryId, remind: String(edit.remindDaysBefore), tags: edit.tags.map((t) => `#${t}`).join(", "), card: !!edit.isCardBill, note: "" }
