@@ -84,7 +84,7 @@ export function App() {
   };
   /** The form that opens inside a bill: pay it (open bills) or edit its note (paid bills). */
   const panelFor = (p: Payment | undefined): React.ReactNode =>
-    !p ? null : <PayPanel p={p} cards={v.cards} isBill={v.isBill(p)} lastCard={lastCard(payments, p)} typical={typicalAmount(payments, p.eventId)} onClose={() => setOpen("")} onSave={pay} onSnooze={snooze} />;
+    !p ? null : <PayPanel p={p} cards={v.cards} isBill={v.isBill(p)} lastCard={lastCard(payments, p)} typical={typicalAmount(payments, p.eventId)} nextOpen={payments.filter((x) => x.eventId === p.eventId && !x.paidDate && x.id !== p.id).map((x) => x.dueDate).sort()[0] ?? ""} onClose={() => setOpen("")} onSave={pay} onSnooze={snooze} />;
   /** "+ Add" opens this form in place instead of a pop-up. */
   const addPanel = (
     <Collapsible.Root open={adding} onOpenChange={setAdding}>
@@ -328,14 +328,14 @@ function lastCard(payments: Payment[], p: Payment): string {
   return payments.find((x) => x.id === prev?.cardPaymentId)?.eventId ?? "";
 }
 
-function PayPanel({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClose }: { p: Payment; cards: EventItem[]; isBill: boolean; lastCard: string; typical: number | null; onSave: (id: string, paise: number, date: string, cardEventId: string | null, note: string, nextDue?: string) => void; onSnooze: (id: string, until: string | null) => void; onClose: () => void }) {
+function PayPanel({ p, cards, isBill, lastCard, typical, nextOpen, onSave, onSnooze, onClose }: { p: Payment; cards: EventItem[]; isBill: boolean; lastCard: string; typical: number | null; nextOpen: string; onSave: (id: string, paise: number, date: string, cardEventId: string | null, note: string, nextDue?: string) => void; onSnooze: (id: string, until: string | null) => void; onClose: () => void }) {
   const [card, setCard] = useState(lastCard);
   const [note, setNote] = useState(p.note ?? "");
   const [until, setUntil] = useState(p.snoozedUntil ?? iso(new Date(today.getTime() + 7 * 864e5)));
   const [amount, setAmount] = useState(p.amountPaise ? String(p.amountPaise / 100) : ""); // exact, paise included
   const [date, setDate] = useState(p.paidDate ?? iso(today));
   const paid = !!p.paidDate;
-  const [nextDue, setNextDue] = useState("");
+  const [nextDue, setNextDue] = useState(p.paidDate ? nextOpen : ""); // a paid bill shows the plan's next due date
   return (
     <div>
       <b>{paid ? "Edit payment" : "Mark as paid"}</b>
@@ -344,7 +344,7 @@ function PayPanel({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClo
       <div className="k">{!paid && p.isEstimate ? "Estimated amount. " : ""}{typical ? `Recent average ${inr(typical)}.` : ""}</div>
       <label>Paid on</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       <label>Note (optional)</label><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. includes extra for renovation" />
-      {!paid && !!p.eventId && <><label>Next due date (optional, e.g. when this recharge expires)</label><input type="date" value={nextDue} min={date} onChange={(e) => setNextDue(e.target.value)} /></>}
+      {!!p.eventId && !isBill && <><label>Next due date (optional, e.g. when this recharge expires)</label><input type="date" value={nextDue} min={date} onChange={(e) => setNextDue(e.target.value)} /></>}
       {!isBill && cards.length > 0 && <>
         <label>Paid with</label>
         <select value={card} onChange={(e) => setCard(e.target.value)}>
@@ -356,7 +356,7 @@ function PayPanel({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClo
       {isBill && <div className="k">Enter the total of the card bill. Items you charged to this card are already inside it.</div>}
       <div className="row" style={{ border: 0 }}>
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date, card || null, note, nextDue || undefined)}>{paid ? "Save changes" : "Confirm"}</button>
+        <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date, card || null, note, nextDue && nextDue !== (p.paidDate ? nextOpen : "") ? nextDue : undefined)}>{paid ? "Save changes" : "Confirm"}</button>
       </div>
       {!paid && <div className="snoozebox">
         <label>Not paying yet? Snooze until</label>
