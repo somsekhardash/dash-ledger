@@ -14,6 +14,8 @@ let catList: Category[] = [];
 const getCats = () => catList;
 const cat = (id: string): Category => catList.find((c) => c.id === id) ?? { id: "", name: "Other", color: "#94a3b8" };
 const todayIso = iso(today);
+/** Home list order: past due first, then upcoming, then paid, then snoozed. */
+const STATUS_ORDER: Record<Status, number> = { overdue: 0, soon: 1, paid: 2, snoozed: 3 };
 const Dot = ({ status }: { status: Status }) => <span className="dot" title={STATUS_LABEL[status]} style={{ background: STATUS_COLOR[status] }} />;
 const entryStatus = (e: { payment?: Payment }, date: string): Status => (e.payment ? payStatus(e.payment, todayIso) : date < todayIso ? "overdue" : "soon");
 function StatusLegend() {
@@ -116,7 +118,7 @@ export function App() {
           <StatusLegend />
           <div className="sechead"><h2>Bills in {cur.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</h2></div>
           {month.entries.length === 0 && <div className="card k">Nothing on the ledger for this month.</div>}
-          {month.entries.map((e, i) => (
+          {[...month.entries].sort((x, y) => STATUS_ORDER[entryStatus(x, x.date)] - STATUS_ORDER[entryStatus(y, y.date)] || x.date.localeCompare(y.date) || x.title.localeCompare(y.title)).map((e, i) => (
             <div className="card nextrow" key={`${e.date}${e.title}${i}`} >
               <div className="grow">
                 <div className="t"><Dot status={entryStatus(e, e.date)} />{e.title}{e.eventId && v.cardIds.has(e.eventId) && <span className="chip">card bill</span>}</div>
