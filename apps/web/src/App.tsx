@@ -60,8 +60,13 @@ export function App() {
     const open = payments.filter((p) => p.eventId === x.id && !p.paidDate).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
     return open ? payStatus(open, todayIso) : "paid";
   };
-  const pay = async (id: string, amountPaise: number, date: string, cardEventId: string | null) => {
-    try { setSaveError(""); await L.pay(id, amountPaise, date, cardEventId); setPaying(null); }
+  const [noting, setNoting] = useState<Payment | null>(null);
+  const saveNote = async (id: string, note: string) => {
+    try { setSaveError(""); await L.setNote(id, note); setNoting(null); }
+    catch (e) { setSaveError((e as Error).message); }
+  };
+  const pay = async (id: string, amountPaise: number, date: string, cardEventId: string | null, note: string) => {
+    try { setSaveError(""); await L.pay(id, amountPaise, date, cardEventId, note); setPaying(null); }
     catch (e) { setSaveError((e as Error).message); }
   };
   const expected = month.expected;
@@ -119,10 +124,11 @@ export function App() {
           <div className="sechead"><h2>Bills in {cur.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</h2></div>
           {month.entries.length === 0 && <div className="card k">Nothing on the ledger for this month.</div>}
           {[...month.entries].sort((x, y) => STATUS_ORDER[entryStatus(x, x.date)] - STATUS_ORDER[entryStatus(y, y.date)] || x.date.localeCompare(y.date) || x.title.localeCompare(y.title)).map((e, i) => (
-            <div className="card nextrow" key={`${e.date}${e.title}${i}`} >
+            <div className="card nextrow" key={`${e.date}${e.title}${i}`} onClick={e.status === "paid" && e.payment ? () => setNoting(e.payment!) : undefined} style={e.status === "paid" ? { cursor: "pointer" } : undefined}>
               <div className="grow">
                 <div className="t"><Dot status={entryStatus(e, e.date)} />{e.title}{e.eventId && v.cardIds.has(e.eventId) && <span className="chip">card bill</span>}</div>
                 <div className="k">{short(e.date)} · {e.status === "paid" ? `paid${e.payment?.paidDate ? ` ${short(e.payment.paidDate)}` : ""}` : e.status === "due" ? (isNow ? dayLabel(e.date) : "due") : "planned"}</div>
+                {e.payment?.note && <div className="note">{e.payment.note}</div>}
               </div>
               <div className={`amt${e.status === "paid" ? "" : " guess"}`}>{e.amountPaise === null ? <span className="k">varies</span> : `${e.status === "paid" ? "" : "≈ "}${inr(e.amountPaise)}`}</div>
               {e.status === "due" && e.payment && <button className="paybtn" onClick={() => setPaying(e.payment!)} aria-label={`Mark ${e.title} paid`}>
@@ -138,6 +144,7 @@ export function App() {
               <div className="grow">
                 <div className="t"><Dot status={payStatus(p, todayIso)} />{p.title}{!p.eventId && <span className="chip">one-time</span>}{v.isBill(p) && <span className="chip">card bill</span>}{p.dueDate.slice(0, 7) !== iso(today).slice(0, 7) && <span className="chip">{new Date(`${p.dueDate}T12:00:00`).toLocaleDateString("en-IN", { month: "short" })} bill</span>}</div>
                 <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{short(p.dueDate)} · {dayLabel(p.dueDate)}</div>
+                {p.note && <div className="note">{p.note}</div>}
               </div>
               <div className={`amt${p.isEstimate ? " guess" : ""}`}>{p.isEstimate ? "≈ " : ""}{inr(v.isBill(p) ? v.cash(p) : p.amountPaise)}{p.isEstimate && <div className="k est">{v.isBill(p) && v.chargedTo(p.id) > 0 ? `incl. ${inr(v.chargedTo(p.id))} on card` : "estimate"}</div>}</div>
               <button className="paybtn" onClick={() => setPaying(p)} aria-label={`Mark ${p.title} paid`}>
@@ -212,6 +219,7 @@ export function App() {
         </>
       )}
 
+      {noting && <NoteSheet p={noting} onSave={saveNote} onClose={() => setNoting(null)} />}
       {paying && <PaySheet p={paying} cards={v.cards} isBill={v.isBill(paying)} lastCard={lastCard(payments, paying)} typical={typicalAmount(payments, paying.eventId)} onClose={() => setPaying(null)} onSave={pay} onSnooze={snooze} />}
       {adding && <AddSheet onClose={() => setAdding(false)}
         onSaveItem={async (x) => { try { setSaveError(""); await L.addItem(x); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }}
@@ -278,6 +286,22 @@ function AddSheet({ onSaveItem, onSaveOnce, onClose }: { onSaveItem: (x: EventIt
   );
 }
 
+function NoteSheet({ p, onSave, onClose }: { p: Payment; onSave: (id: string, note: string) => void; onClose: () => void }) {
+  const [note, setNote] = useState(p.note ?? "");
+  return (
+    <div className="card" style={{ position: "fixed", inset: "auto 12px 70px", maxWidth: 456, margin: "0 auto", boxShadow: "0 10px 40px #0006" }}>
+      <b>{p.title}</b>
+      <div className="k">{inr(p.amountPaise)} · paid {p.paidDate ? short(p.paidDate) : ""}</div>
+      <label>Note</label>
+      <textarea autoFocus rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. includes extra for renovation" />
+      <div className="row" style={{ border: 0 }}>
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" onClick={() => onSave(p.id, note)}>Save note</button>
+      </div>
+    </div>
+  );
+}
+
 /** The card an item was charged to last time (so repeat bills default to it). */
 function lastCard(payments: Payment[], p: Payment): string {
   if (!p.eventId) return "";
@@ -285,8 +309,9 @@ function lastCard(payments: Payment[], p: Payment): string {
   return payments.find((x) => x.id === prev?.cardPaymentId)?.eventId ?? "";
 }
 
-function PaySheet({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClose }: { p: Payment; cards: EventItem[]; isBill: boolean; lastCard: string; typical: number | null; onSave: (id: string, paise: number, date: string, cardEventId: string | null) => void; onSnooze: (id: string, until: string | null) => void; onClose: () => void }) {
+function PaySheet({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClose }: { p: Payment; cards: EventItem[]; isBill: boolean; lastCard: string; typical: number | null; onSave: (id: string, paise: number, date: string, cardEventId: string | null, note: string) => void; onSnooze: (id: string, until: string | null) => void; onClose: () => void }) {
   const [card, setCard] = useState(lastCard);
+  const [note, setNote] = useState(p.note ?? "");
   const [until, setUntil] = useState(p.snoozedUntil ?? iso(new Date(today.getTime() + 7 * 864e5)));
   const [amount, setAmount] = useState(p.amountPaise ? String(Math.round(p.amountPaise / 100)) : "");
   const [date, setDate] = useState(iso(today));
@@ -297,6 +322,7 @@ function PaySheet({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClo
       <input autoFocus inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
       <div className="k">{p.isEstimate ? "Estimated amount. " : ""}{typical ? `Recent average ${inr(typical)}.` : ""}</div>
       <label>Paid on</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      <label>Note (optional)</label><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. includes extra for renovation" />
       {!isBill && cards.length > 0 && <>
         <label>Paid with</label>
         <select value={card} onChange={(e) => setCard(e.target.value)}>
@@ -308,7 +334,7 @@ function PaySheet({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClo
       {isBill && <div className="k">Enter the total of the card bill. Items you charged to this card are already inside it.</div>}
       <div className="row" style={{ border: 0 }}>
         <button onClick={onClose}>Cancel</button>
-        <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date, card || null)}>Confirm</button>
+        <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date, card || null, note)}>Confirm</button>
       </div>
       <div className="snoozebox">
         <label>Not paying yet? Snooze until</label>

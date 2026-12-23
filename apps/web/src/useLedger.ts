@@ -40,12 +40,18 @@ export function useLedger() {
 
   const cat = (id: string) => cats.find((c) => c.id === id) ?? FALLBACK;
 
-  const pay = async (id: string, amountPaise: number, paidDate: string, cardEventId?: string | null) => {
-    if (!liveMode) return setPayments((ps) => ps.map((p) => (p.id === id ? { ...p, amountPaise, paidDate, isEstimate: false } : p)));
-    const d = await gql<any>(`mutation($id: ID!, $a: Float!, $d: String!, $c: ID) { markPaid(id: $id, amountPaise: $a, paidDate: $d, cardEventId: $c) { ${PAY} } }`,
-      { id, a: amountPaise, d: paidDate, c: cardEventId ?? null });
+  const pay = async (id: string, amountPaise: number, paidDate: string, cardEventId?: string | null, note?: string) => {
+    if (!liveMode) return setPayments((ps) => ps.map((p) => (p.id === id ? { ...p, amountPaise, paidDate, isEstimate: false, ...(note?.trim() ? { note: note.trim() } : {}) } : p)));
+    const d = await gql<any>(`mutation($id: ID!, $a: Float!, $d: String!, $c: ID, $n: String) { markPaid(id: $id, amountPaise: $a, paidDate: $d, cardEventId: $c, note: $n) { ${PAY} } }`,
+      { id, a: amountPaise, d: paidDate, c: cardEventId ?? null, n: note ?? null });
     setPayments((ps) => ps.map((p) => (p.id === id ? toPayment(d.markPaid) : p)));
     await load(); // the API opens the next bill of a repeating plan
+  };
+
+  const setNote = async (id: string, note: string) => {
+    if (!liveMode) return setPayments((ps) => ps.map((p) => (p.id === id ? { ...p, note: note.trim() || undefined } : p)));
+    const d = await gql<any>(`mutation($id: ID!, $n: String) { setPaymentNote(id: $id, note: $n) { ${PAY} } }`, { id, n: note });
+    setPayments((ps) => ps.map((p) => (p.id === id ? toPayment(d.setPaymentNote) : p)));
   };
 
   const snooze = async (id: string, until: string | null) => {
@@ -70,6 +76,6 @@ export function useLedger() {
     setPayments((s) => [...s, toPayment(d.createPayment)]);
   };
 
-  return { cats, cat, items, payments, loading, error, reload: load, pay, snooze, addItem, addOnce };
+  return { cats, cat, items, payments, loading, error, reload: load, pay, snooze, setNote, addItem, addOnce };
 }
 export type { Recurrence };

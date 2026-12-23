@@ -84,7 +84,8 @@ export const typeDefs = /* GraphQL */ `
     updateEvent(id: ID!, input: EventInput!): Event!
     deleteEvent(id: ID!): Boolean!
     createPayment(input: PaymentInput!): Payment!
-    markPaid(id: ID!, amountPaise: Float!, paidDate: String!, method: String, cardEventId: ID): Payment!
+    markPaid(id: ID!, amountPaise: Float!, paidDate: String!, method: String, cardEventId: ID, note: String): Payment!
+    setPaymentNote(id: ID!, note: String): Payment!
     snoozePayment(id: ID!, until: String): Payment!
     deletePayment(id: ID!): Boolean!
   }

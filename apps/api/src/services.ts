@@ -147,7 +147,7 @@ export async function createPayment(userId: string, input: PaymentInput) {
   });
 }
 
-export async function markPaid(userId: string, id: string, amountPaise: number, paidDate: string, method?: string | null, cardEventId?: string | null) {
+export async function markPaid(userId: string, id: string, amountPaise: number, paidDate: string, method?: string | null, cardEventId?: string | null, note?: string | null) {
   const found = await prisma.payment.findFirst({ where: { id, userId }, select: { id: true, eventId: true } });
   if (!found) fail("Unknown payment");
   const paid = toDate(paidDate);
@@ -166,9 +166,15 @@ export async function markPaid(userId: string, id: string, amountPaise: number, 
     where: { id },
     data: {
       amountPaise: toPaise(amountPaise), paidDate: paid, needsReview: false,
-      cardPaymentId, ...(cardName ? { method: cardName } : method ? { method } : {}),
+      cardPaymentId, ...(note?.trim() ? { note: note.trim() } : {}), ...(cardName ? { method: cardName } : method ? { method } : {}),
     },
   });
+}
+
+export async function setPaymentNote(userId: string, id: string, note?: string | null) {
+  const found = await prisma.payment.findFirst({ where: { id, userId }, select: { id: true } });
+  if (!found) fail("Unknown payment");
+  return prisma.payment.update({ where: { id }, data: { note: note?.trim() || null } });
 }
 
 export async function snoozePayment(userId: string, id: string, until?: string | null) {
