@@ -147,7 +147,7 @@ export async function createPayment(userId: string, input: PaymentInput) {
   });
 }
 
-export async function markPaid(userId: string, id: string, amountPaise: number, paidDate: string, method?: string | null, cardEventId?: string | null, note?: string | null) {
+export async function markPaid(userId: string, id: string, amountPaise: number, paidDate: string, method?: string | null, cardEventId?: string | null, note?: string | null, nextDueDate?: string | null) {
   const found = await prisma.payment.findFirst({ where: { id, userId }, select: { id: true, eventId: true, cardPaymentId: true, cardPayment: { select: { eventId: true } } } });
   if (!found) fail("Unknown payment");
   const paid = toDate(paidDate);
@@ -163,7 +163,7 @@ export async function markPaid(userId: string, id: string, amountPaise: number, 
     // editing a bill that is already on this card keeps it on the same card bill
     cardPaymentId = found!.cardPayment?.eventId === card!.id ? found!.cardPaymentId : ((open.find((b) => b.dueDate >= paid) ?? open[0])?.id ?? null);
   }
-  return prisma.payment.update({
+  const updated = await prisma.payment.update({
     where: { id },
     data: {
       amountPaise: toPaise(amountPaise), paidDate: paid, needsReview: false,
@@ -171,6 +171,17 @@ export async function markPaid(userId: string, id: string, amountPaise: number, 
       ...(cardName ? { method: cardName } : method ? { method } : found!.cardPaymentId ? { method: null } : {}), // moved off a card: drop the card name
     },
   });
+  // "next due date": the next bill of this plan lands exactly on that date (e.g. a recharge's expiry)
+  if (nextDueDate && found!.eventId) {
+    const next = toDate(nextDueDate);
+    const ev = await prisma.event.findFirst({ where: { id: found!.eventId, userId } });
+    if (ev) {
+      const open = await prisma.payment.findFirst({ where: { userId, eventId: ev.id, paidDate: null, id: { not: id } }, orderBy: { dueDate: "asc" } });
+      if (open) await prisma.payment.update({ where: { id: open.id }, data: { dueDate: next } });
+      else await prisma.payment.create({ data: { userId, eventId: ev.id, categoryId: ev.categoryId, title: ev.name, tags: ev.tags, dueDate: next, expectedAmountPaise: ev.defaultAmountPaise } });
+    }
+  }
+  return updated;
 }
 
 export async function setPaymentNote(userId: string, id: string, note?: string | null) {
