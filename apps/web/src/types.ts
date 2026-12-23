@@ -26,6 +26,8 @@ export interface Payment {
   snoozedUntil?: string | null; // postponed on purpose; grey until this date
   // amountPaise is an estimate until paid; the DB should keep expected and actual amounts separately.
   isEstimate?: boolean;
+  /** The amount was entered for this bill (not a guess), so it is never replaced by an average. */
+  firm?: boolean;
 }
 
 /** An event read from Google Calendar (read-only overlay). */

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { googleEvents } from "./mock";
 import { useLedger } from "./useLedger";
 import type { Category } from "./types";
-import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, monthSummary, payStatus, STATUS_COLOR, STATUS_LABEL, type Status, recurrenceLabel, typicalAmount } from "./selectors";
+import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, monthSummary, payStatus, STATUS_COLOR, STATUS_LABEL, type Status, recurrenceLabel, typicalAmount, withAverages } from "./selectors";
 import type { EventItem, Payment, Recurrence } from "./types";
 import "./styles.css";
 
@@ -54,7 +54,7 @@ export function App() {
   catList = L.cats;
   const { items } = L;
   const closedIds = new Set(items.filter((i) => !i.active).map((i) => i.id));
-  const payments = L.payments.filter((p) => p.paidDate || !p.eventId || !closedIds.has(p.eventId)); // a closed plan has no open bills
+  const payments = withAverages(L.payments.filter((p) => p.paidDate || !p.eventId || !closedIds.has(p.eventId)), items); // a closed plan has no open bills; guesses use past averages
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState(""); // the bill that is expanded
   const [tag, setTag] = useState<string | null>(null);
@@ -352,7 +352,7 @@ function PayPanel({ p, cards, isBill, lastCard, typical, nextOpen, onSave, onSno
       <b>{paid ? "Edit payment" : "Mark as paid"}</b>
       <label>Amount paid in ₹{paid ? "" : " (edit if the bill differs)"}</label>
       <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-      <div className="k">{!paid && p.isEstimate ? "Estimated amount. " : ""}{typical ? `Recent average ${inr(typical)}.` : ""}</div>
+      <div className="k">{!paid && p.isEstimate ? "Estimated amount. " : ""}{typical ? `Average of recent payments ${inr(typical)}.` : ""}</div>
       <label>Paid on</label><input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       <label>Note (optional)</label><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. includes extra for renovation" />
       {!!p.eventId && !isBill && <><label>Next due date (optional, e.g. when this recharge expires)</label><input type="date" value={nextDue} min={date} onChange={(e) => setNextDue(e.target.value)} /></>}

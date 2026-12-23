@@ -17,7 +17,7 @@ const toItem = (e: any): EventItem => ({
 const toPayment = (p: any): Payment => ({
   id: p.id, eventId: p.eventId, title: p.title, categoryId: p.categoryId ?? "", tags: p.tags,
   amountPaise: p.amountPaise ?? p.expectedAmountPaise ?? 0, dueDate: p.dueDate, paidDate: p.paidDate,
-  method: p.method ?? undefined, note: p.note ?? undefined, cardPaymentId: p.cardPaymentId, snoozedUntil: p.snoozedUntil, isEstimate: !p.paidDate,
+  method: p.method ?? undefined, note: p.note ?? undefined, cardPaymentId: p.cardPaymentId, snoozedUntil: p.snoozedUntil, isEstimate: !p.paidDate, firm: p.amountPaise != null,
 });
 
 export function useLedger() {

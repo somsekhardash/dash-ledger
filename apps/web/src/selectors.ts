@@ -52,9 +52,9 @@ export function thisMonth(payments: Payment[], today: Date, v: LedgerView) {
   return { paid, due, expected, list };
 }
 
-/** Suggested amount for a bill: average of its last 3 paid amounts. */
+/** Suggested amount for a bill: average of its last 6 paid amounts. */
 export const typicalAmount = (payments: Payment[], eventId: string | null) => {
-  const last = payments.filter((p) => p.eventId === eventId && p.paidDate).sort((a, b) => b.dueDate.localeCompare(a.dueDate)).slice(0, 3);
+  const last = payments.filter((p) => p.eventId === eventId && p.paidDate).sort((a, b) => b.dueDate.localeCompare(a.dueDate)).slice(0, 6);
   return last.length ? Math.round(last.reduce((s, p) => s + p.amountPaise, 0) / last.length) : null;
 };
 
@@ -125,8 +125,8 @@ export function forecast(events: EventItem[], payments: Payment[], today: Date, 
     for (const ev of events.filter((x) => x.active)) {
       const n = occurrences(ev, from, to).length;
       if (ev.isCardBill) predicted += n * (v.typicalOther(ev.id) ?? typicalAmount(payments, ev.id) ?? 0); // only the untracked part
-      else if (ev.defaultAmountPaise !== null) known += n * ev.defaultAmountPaise;
-      else predicted += n * (typicalAmount(payments, ev.id) ?? 0);
+      else if (typicalAmount(payments, ev.id) !== null) predicted += n * typicalAmount(payments, ev.id)!; // average of past payments
+      else known += n * (ev.defaultAmountPaise ?? 0);
     }
     known += payments.filter((p) => !p.eventId && !p.paidDate && p.dueDate >= iso(from) && p.dueDate <= iso(to))
       .reduce((s, p) => s + p.amountPaise, 0); // planned one-time expenses
@@ -157,4 +157,16 @@ export function payStatus(p: Pick<Payment, "paidDate" | "dueDate" | "snoozedUnti
   if (p.paidDate) return "paid";
   if (p.snoozedUntil && p.snoozedUntil >= todayIso) return "snoozed";
   return p.dueDate < todayIso ? "overdue" : "soon";
+}
+
+/** Open bills whose amount is only a guess take the average of what that plan has cost before (card bills do their own averaging). */
+export function withAverages(payments: Payment[], items: EventItem[]): Payment[] {
+  const cards = new Set(items.filter((i) => i.isCardBill).map((i) => i.id));
+  const avg = new Map<string, number | null>();
+  return payments.map((p) => {
+    if (p.paidDate || p.firm || !p.eventId || cards.has(p.eventId)) return p;
+    if (!avg.has(p.eventId)) avg.set(p.eventId, typicalAmount(payments, p.eventId));
+    const a = avg.get(p.eventId);
+    return a ? { ...p, amountPaise: a } : p;
+  });
 }
