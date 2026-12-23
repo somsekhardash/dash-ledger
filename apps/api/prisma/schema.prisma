@@ -100,6 +100,7 @@ model Payment {
   note                String?
   googleEventId       String?   @map("google_event_id") // for the future calendar write-back
   needsReview         Boolean   @default(false) @map("needs_review") // flagged by the import (zero/negative amounts)
+  snoozedUntil        DateTime? @map("snoozed_until") @db.Date // postponed on purpose; grey until then
   cardPaymentId       String?   @map("card_payment_id") @db.Uuid // the card bill this item was charged to
   legacyId            String?   @map("legacy_id")
   createdAt           DateTime  @default(now()) @map("created_at")

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { googleEvents } from "./mock";
 import { useLedger } from "./useLedger";
 import type { Category } from "./types";
-import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, monthSummary, recurrenceLabel, typicalAmount, upcoming } from "./selectors";
+import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, monthSummary, payStatus, STATUS_COLOR, STATUS_LABEL, type Status, recurrenceLabel, typicalAmount, upcoming } from "./selectors";
 import type { EventItem, Payment, Recurrence } from "./types";
 import "./styles.css";
 
@@ -13,6 +13,16 @@ const today = new Date();
 let catList: Category[] = [];
 const getCats = () => catList;
 const cat = (id: string): Category => catList.find((c) => c.id === id) ?? { id: "", name: "Other", color: "#94a3b8" };
+const todayIso = iso(today);
+const Dot = ({ status }: { status: Status }) => <span className="dot" title={STATUS_LABEL[status]} style={{ background: STATUS_COLOR[status] }} />;
+const entryStatus = (e: { payment?: Payment }, date: string): Status => (e.payment ? payStatus(e.payment, todayIso) : date < todayIso ? "overdue" : "soon");
+function StatusLegend() {
+  return (
+    <div className="legend" aria-label="Colour legend">
+      {(["paid", "soon", "overdue", "snoozed"] as Status[]).map((s) => <span key={s}><i className="pdot" style={{ background: STATUS_COLOR[s] }} />{STATUS_LABEL[s]}</span>)}
+    </div>
+  );
+}
 const short = (d: Date | string) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const dayLabel = (d: string) => {
   const n = Math.round((new Date(d).getTime() - today.getTime()) / 864e5);
@@ -39,6 +49,15 @@ export function App() {
   const fc = useMemo(() => forecast(items, payments, cur, v), [items, payments, v, cur]);
   const soon = useMemo(() => upcoming(payments, today), [payments]);
   const [saveError, setSaveError] = useState("");
+  const snooze = async (id: string, until: string | null) => {
+    try { setSaveError(""); await L.snooze(id, until); setPaying(null); }
+    catch (e) { setSaveError((e as Error).message); }
+  };
+  /** Colour of a plan = its open bill (the plan itself has no date to be late on). */
+  const planStatus = (x: EventItem): Status => {
+    const open = payments.filter((p) => p.eventId === x.id && !p.paidDate).sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0];
+    return open ? payStatus(open, todayIso) : "paid";
+  };
   const pay = async (id: string, amountPaise: number, date: string, cardEventId: string | null) => {
     try { setSaveError(""); await L.pay(id, amountPaise, date, cardEventId); setPaying(null); }
     catch (e) { setSaveError((e as Error).message); }
@@ -94,6 +113,7 @@ export function App() {
               <div className={`v ${delta !== null && delta > 0 ? "late" : "ok"}`}>{delta === null ? "n/a" : `${delta > 0 ? "+" : ""}${delta}% est.`}</div>
               <div className="k">{inr(lastMonth)} then</div></div>
           </div>
+          <StatusLegend />
           {isNow ? (
           <>
           <div className="sechead"><h2>Next up</h2>{soon.length > 3 && <button className="linkbtn" onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : `See all ${soon.length}`}</button>}</div>
@@ -101,7 +121,7 @@ export function App() {
           {(showAll ? soon : soon.slice(0, 3)).map((p) => (
             <div className="card nextrow" key={p.id}>
               <div className="grow">
-                <div className="t"><span className="dot" style={{ background: cat(p.categoryId).color }} />{p.title}{!p.eventId && <span className="chip">one-time</span>}{v.isBill(p) && <span className="chip">card bill</span>}</div>
+                <div className="t"><Dot status={payStatus(p, todayIso)} />{p.title}{!p.eventId && <span className="chip">one-time</span>}{v.isBill(p) && <span className="chip">card bill</span>}</div>
                 <div className={`k ${dayLabel(p.dueDate).includes("overdue") ? "late" : ""}`}>{short(p.dueDate)} · {dayLabel(p.dueDate)}</div>
               </div>
               <div className="amt">{p.isEstimate ? "≈ " : ""}{inr(v.isBill(p) ? v.cash(p) : p.amountPaise)}{p.isEstimate && <div className="k est">{v.isBill(p) && v.chargedTo(p.id) > 0 ? `incl. ${inr(v.chargedTo(p.id))} on card` : "estimate"}</div>}</div>
@@ -116,9 +136,9 @@ export function App() {
           <div className="sechead"><h2>Bills in {cur.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</h2></div>
           {month.entries.length === 0 && <div className="card k">Nothing on the ledger for this month.</div>}
           {month.entries.map((e, i) => (
-            <div className="card nextrow" key={`${e.date}${e.title}${i}`} style={{ opacity: e.status === "paid" ? 0.6 : 1 }}>
+            <div className="card nextrow" key={`${e.date}${e.title}${i}`} >
               <div className="grow">
-                <div className="t"><span className="dot" style={{ background: cat(e.categoryId).color }} />{e.title}{e.eventId && v.cardIds.has(e.eventId) && <span className="chip">card bill</span>}</div>
+                <div className="t"><Dot status={entryStatus(e, e.date)} />{e.title}{e.eventId && v.cardIds.has(e.eventId) && <span className="chip">card bill</span>}</div>
                 <div className="k">{short(e.date)} · {e.status === "paid" ? `paid${e.payment?.paidDate ? ` ${short(e.payment.paidDate)}` : ""}` : e.status === "due" ? "due" : "planned"}</div>
               </div>
               <div className="amt">{e.amountPaise === null ? <span className="k">varies</span> : `${e.status === "paid" ? "" : "≈ "}${inr(e.amountPaise)}`}</div>
@@ -149,7 +169,7 @@ export function App() {
               <div key={l}><h2>{l}</h2><div className="card">
                 {list.map((x) => (
                   <div className="row" key={x.id}>
-                    <div><span className="dot" style={{ background: cat(x.categoryId).color }} />{x.name}
+                    <div><Dot status={planStatus(x)} />{x.name}
                       <div className="k">{cat(x.categoryId).name} · next {short(nextDue(x, today))} · remind {x.remindDaysBefore}d before</div>
                       {x.tags.map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
                     <div>{x.defaultAmountPaise === null ? <span className="k">varies</span> : inr(x.defaultAmountPaise)}</div>
@@ -162,7 +182,7 @@ export function App() {
             <div><h2>One-time</h2><div className="card">
               {oneTime.map((p) => (
                 <div className="row" key={p.id}>
-                  <div><span className="dot" style={{ background: cat(p.categoryId).color }} />{p.title}
+                  <div><Dot status={payStatus(p, todayIso)} />{p.title}
                     <div className="k">{short(p.dueDate)} · {p.paidDate ? "paid" : dayLabel(p.dueDate)}</div>
                     {p.tags?.map((t) => <span className="chip" key={t}>#{t}</span>)}</div>
                   <div>{p.isEstimate ? "≈ " : ""}{inr(p.amountPaise)}</div>
@@ -188,13 +208,13 @@ export function App() {
           <div className="card">
             {getCats().map((c) => ({ c, sum: month.list.filter((p) => p.categoryId === c.id).reduce((s, p) => s + v.spend(p), 0) }))
               .filter((x) => x.sum > 0).sort((a, b) => b.sum - a.sum).map(({ c, sum }) => (
-                <div className="row" key={c.id}><span><span className="dot" style={{ background: c.color }} />{c.name}</span><span>{inr(sum)}</span></div>
+                <div className="row" key={c.id}><span>{c.name}</span><span>{inr(sum)}</span></div>
               ))}
           </div>
         </>
       )}
 
-      {paying && <PaySheet p={paying} cards={v.cards} isBill={v.isBill(paying)} lastCard={lastCard(payments, paying)} typical={typicalAmount(payments, paying.eventId)} onClose={() => setPaying(null)} onSave={pay} />}
+      {paying && <PaySheet p={paying} cards={v.cards} isBill={v.isBill(paying)} lastCard={lastCard(payments, paying)} typical={typicalAmount(payments, paying.eventId)} onClose={() => setPaying(null)} onSave={pay} onSnooze={snooze} />}
       {adding && <AddSheet onClose={() => setAdding(false)}
         onSaveItem={async (x) => { try { setSaveError(""); await L.addItem(x); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }}
         onSaveOnce={async (p) => { try { setSaveError(""); await L.addOnce(p); setAdding(false); } catch (e) { setSaveError((e as Error).message); } }} />}
@@ -267,8 +287,9 @@ function lastCard(payments: Payment[], p: Payment): string {
   return payments.find((x) => x.id === prev?.cardPaymentId)?.eventId ?? "";
 }
 
-function PaySheet({ p, cards, isBill, lastCard, typical, onSave, onClose }: { p: Payment; cards: EventItem[]; isBill: boolean; lastCard: string; typical: number | null; onSave: (id: string, paise: number, date: string, cardEventId: string | null) => void; onClose: () => void }) {
+function PaySheet({ p, cards, isBill, lastCard, typical, onSave, onSnooze, onClose }: { p: Payment; cards: EventItem[]; isBill: boolean; lastCard: string; typical: number | null; onSave: (id: string, paise: number, date: string, cardEventId: string | null) => void; onSnooze: (id: string, until: string | null) => void; onClose: () => void }) {
   const [card, setCard] = useState(lastCard);
+  const [until, setUntil] = useState(p.snoozedUntil ?? iso(new Date(today.getTime() + 7 * 864e5)));
   const [amount, setAmount] = useState(p.amountPaise ? String(Math.round(p.amountPaise / 100)) : "");
   const [date, setDate] = useState(iso(today));
   return (
@@ -290,6 +311,14 @@ function PaySheet({ p, cards, isBill, lastCard, typical, onSave, onClose }: { p:
       <div className="row" style={{ border: 0 }}>
         <button onClick={onClose}>Cancel</button>
         <button className="primary" disabled={!(Number(amount) > 0)} onClick={() => onSave(p.id, Math.round(Number(amount) * 100), date, card || null)}>Confirm</button>
+      </div>
+      <div className="snoozebox">
+        <label>Not paying yet? Snooze until</label>
+        <div style={{ display: "flex", gap: 8 }}>
+          <input type="date" value={until} min={iso(today)} onChange={(e) => setUntil(e.target.value)} />
+          <button disabled={!until} onClick={() => onSnooze(p.id, until)}>Snooze</button>
+        </div>
+        {p.snoozedUntil && <button className="linkbtn" onClick={() => onSnooze(p.id, null)}>Clear snooze</button>}
       </div>
     </div>
   );
@@ -320,15 +349,14 @@ function CalendarView({ items, payments, onPay }: { items: EventItem[]; payments
           {cells.map((d, i) => d === null ? <div key={i} /> : (
             <button key={i} className={`${key(d) === sel ? "sel" : ""} ${key(d) === iso(today) ? "tod" : ""}`} onClick={() => setSel(key(d))}>
               {d}<div>
-                {(map[key(d)] ?? []).slice(0, 3).map((e, j) => <span key={j} className="pdot" style={{ background: cat(e.categoryId).color, opacity: e.status === "paid" ? 0.35 : 1 }} />)}
+                {(map[key(d)] ?? []).slice(0, 3).map((e, j) => <span key={j} className="pdot" style={{ background: STATUS_COLOR[entryStatus(e, key(d))] }} />)}
                 {showG && g.some((e) => e.date === key(d)) && <span className="gdot" />}
               </div>
             </button>
           ))}
         </div>
         <div className="legend" aria-label="Calendar legend">
-          {getCats().map((c) => <span key={c.id}><i className="pdot" style={{ background: c.color }} />{c.name}</span>)}
-          <span><i className="pdot" style={{ background: "var(--muted)", opacity: 0.35 }} />Faded = already paid</span>
+          {(["paid", "soon", "overdue", "snoozed"] as Status[]).map((s) => <span key={s}><i className="pdot" style={{ background: STATUS_COLOR[s] }} />{STATUS_LABEL[s]}</span>)}
           {showG && <span><i className="gdot" />Google Calendar event</span>}
         </div>
         <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -340,7 +368,7 @@ function CalendarView({ items, payments, onPay }: { items: EventItem[]; payments
         {dayEntries.length + dayG.length === 0 && <div className="k">Nothing on this day.</div>}
         {dayEntries.map((e, i) => (
           <div className="row" key={i}>
-            <div><span className="dot" style={{ background: cat(e.categoryId).color }} />{e.title}<div className="k">{e.status === "paid" ? "paid" : e.status === "due" ? dayLabel(sel) : "planned"}</div></div>
+            <div><Dot status={entryStatus(e, sel)} />{e.title}<div className="k">{e.status === "paid" ? "paid" : e.payment?.snoozedUntil && e.payment.snoozedUntil >= todayIso ? `snoozed until ${short(e.payment.snoozedUntil)}` : e.status === "due" ? dayLabel(sel) : "planned"}</div></div>
             <div>{e.amountPaise === null ? <span className="k">varies</span> : inr(e.amountPaise)} {e.status === "due" && e.payment && <button onClick={() => onPay(e.payment!)}>Paid</button>}</div>
           </div>
         ))}

@@ -99,7 +99,7 @@ export function calendarMonth(items: EventItem[], payments: Payment[], year: num
   }
   for (const ev of items.filter((x) => x.active)) {
     for (const d of occurrences(ev, new Date(year, month, 1), new Date(year, month + 1, 0, 23, 59))) {
-      if (seen.has(`${ev.id}|${iso(d)}`)) continue;
+      if (seen.has(`${ev.id}|${iso(d)}`) || iso(d) < iso(new Date())) continue;
       push(iso(d), { title: ev.name, categoryId: ev.categoryId, amountPaise: ev.defaultAmountPaise ?? typicalAmount(payments, ev.id), status: "planned", eventId: ev.id });
     }
   }
@@ -145,4 +145,14 @@ export function monthSummary(items: EventItem[], payments: Payment[], year: numb
     planned += e.eventId && v.cardIds.has(e.eventId) ? (v.typicalOther(e.eventId) ?? e.amountPaise ?? 0) : (e.amountPaise ?? 0);
   }
   return { paid: base.paid, expected: base.expected + planned, due: base.due + planned, list: base.list, entries, plannedCount };
+}
+
+/** One simple colour per bill: paid green, past its date red, snoozed grey, otherwise yellow. */
+export type Status = "paid" | "overdue" | "soon" | "snoozed";
+export const STATUS_COLOR: Record<Status, string> = { paid: "#16a34a", overdue: "#ef4444", soon: "#eab308", snoozed: "#94a3b8" };
+export const STATUS_LABEL: Record<Status, string> = { paid: "Paid", overdue: "Past due date", soon: "Upcoming", snoozed: "Snoozed" };
+export function payStatus(p: Pick<Payment, "paidDate" | "dueDate" | "snoozedUntil">, todayIso: string): Status {
+  if (p.paidDate) return "paid";
+  if (p.snoozedUntil && p.snoozedUntil >= todayIso) return "snoozed";
+  return p.dueDate < todayIso ? "overdue" : "soon";
 }

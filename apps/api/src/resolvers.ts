@@ -32,6 +32,7 @@ export const resolvers = {
     updateEvent: async (_: unknown, a: { id: string; input: Parameters<typeof svc.updateEvent>[2] }, ctx: Context) => svc.eventOut(await svc.updateEvent(need(ctx).id, a.id, a.input)),
     deleteEvent: (_: unknown, a: { id: string }, ctx: Context) => svc.deleteEvent(need(ctx).id, a.id),
     createPayment: async (_: unknown, a: { input: Parameters<typeof svc.createPayment>[1] }, ctx: Context) => svc.paymentOut(await svc.createPayment(need(ctx).id, a.input)),
+    snoozePayment: async (_: unknown, a: { id: string; until?: string | null }, ctx: Context) => svc.paymentOut(await svc.snoozePayment(need(ctx).id, a.id, a.until)),
     markPaid: async (_: unknown, a: { id: string; amountPaise: number; paidDate: string; method?: string | null; cardEventId?: string | null }, ctx: Context) =>
       svc.paymentOut(await svc.markPaid(need(ctx).id, a.id, a.amountPaise, a.paidDate, a.method, a.cardEventId)),
     deletePayment: (_: unknown, a: { id: string }, ctx: Context) => svc.deletePayment(need(ctx).id, a.id),

@@ -38,6 +38,7 @@ export const typeDefs = /* GraphQL */ `
     note: String
     needsReview: Boolean!
     cardPaymentId: ID
+    snoozedUntil: String
   }
 
   input EventInput {
@@ -84,6 +85,7 @@ export const typeDefs = /* GraphQL */ `
     deleteEvent(id: ID!): Boolean!
     createPayment(input: PaymentInput!): Payment!
     markPaid(id: ID!, amountPaise: Float!, paidDate: String!, method: String, cardEventId: ID): Payment!
+    snoozePayment(id: ID!, until: String): Payment!
     deletePayment(id: ID!): Boolean!
   }
 `;

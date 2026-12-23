@@ -23,6 +23,7 @@ export interface Payment {
   amountPaise: number; dueDate: string; paidDate: string | null; // ISO yyyy-mm-dd
   method?: string; note?: string;
   cardPaymentId?: string | null; // the card bill this item was charged to
+  snoozedUntil?: string | null; // postponed on purpose; grey until this date
   // amountPaise is an estimate until paid; the DB should keep expected and actual amounts separately.
   isEstimate?: boolean;
 }

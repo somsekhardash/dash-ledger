@@ -5,7 +5,7 @@ import type { Category, EventItem, Payment, Recurrence } from "./types";
 
 const FALLBACK: Category = { id: "", name: "Other", color: "#94a3b8" };
 const EV = `id name kind categoryId tags recurrenceUnit recurrenceInterval startDate endDate defaultAmountPaise remindDaysBefore active isCardBill note`;
-const PAY = `id eventId categoryId title tags dueDate paidDate expectedAmountPaise amountPaise method note needsReview cardPaymentId`;
+const PAY = `id eventId categoryId title tags dueDate paidDate expectedAmountPaise amountPaise method note needsReview cardPaymentId snoozedUntil`;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const toItem = (e: any): EventItem => ({
@@ -17,7 +17,7 @@ const toItem = (e: any): EventItem => ({
 const toPayment = (p: any): Payment => ({
   id: p.id, eventId: p.eventId, title: p.title, categoryId: p.categoryId ?? "", tags: p.tags,
   amountPaise: p.amountPaise ?? p.expectedAmountPaise ?? 0, dueDate: p.dueDate, paidDate: p.paidDate,
-  method: p.method ?? undefined, note: p.note ?? undefined, cardPaymentId: p.cardPaymentId, isEstimate: !p.paidDate,
+  method: p.method ?? undefined, note: p.note ?? undefined, cardPaymentId: p.cardPaymentId, snoozedUntil: p.snoozedUntil, isEstimate: !p.paidDate,
 });
 
 export function useLedger() {
@@ -48,6 +48,12 @@ export function useLedger() {
     await load(); // the API opens the next bill of a repeating plan
   };
 
+  const snooze = async (id: string, until: string | null) => {
+    if (!liveMode) return setPayments((ps) => ps.map((p) => (p.id === id ? { ...p, snoozedUntil: until } : p)));
+    const d = await gql<any>(`mutation($id: ID!, $u: String) { snoozePayment(id: $id, until: $u) { ${PAY} } }`, { id, u: until });
+    setPayments((ps) => ps.map((p) => (p.id === id ? toPayment(d.snoozePayment) : p)));
+  };
+
   const addItem = async (x: EventItem) => {
     if (!liveMode) return setItems((s) => [...s, x]);
     const d = await gql<any>(`mutation($i: EventInput!) { createEvent(input: $i) { ${EV} } }`, { i: {
@@ -64,6 +70,6 @@ export function useLedger() {
     setPayments((s) => [...s, toPayment(d.createPayment)]);
   };
 
-  return { cats, cat, items, payments, loading, error, reload: load, pay, addItem, addOnce };
+  return { cats, cat, items, payments, loading, error, reload: load, pay, snooze, addItem, addOnce };
 }
 export type { Recurrence };

@@ -32,7 +32,7 @@ export const paymentOut = (p: Payment) => ({
   id: p.id, eventId: p.eventId, categoryId: p.categoryId, title: p.title, tags: p.tags,
   dueDate: fromDate(p.dueDate), paidDate: fromDate(p.paidDate),
   expectedAmountPaise: fromPaise(p.expectedAmountPaise), amountPaise: fromPaise(p.amountPaise),
-  method: p.method, note: p.note, needsReview: p.needsReview, cardPaymentId: p.cardPaymentId,
+  method: p.method, note: p.note, needsReview: p.needsReview, cardPaymentId: p.cardPaymentId, snoozedUntil: fromDate(p.snoozedUntil),
 });
 
 // ---- users
@@ -169,6 +169,13 @@ export async function markPaid(userId: string, id: string, amountPaise: number, 
       cardPaymentId, ...(cardName ? { method: cardName } : method ? { method } : {}),
     },
   });
+}
+
+export async function snoozePayment(userId: string, id: string, until?: string | null) {
+  const found = await prisma.payment.findFirst({ where: { id, userId }, select: { id: true, paidDate: true } });
+  if (!found) fail("Unknown payment");
+  if (found!.paidDate) fail("This bill is already paid");
+  return prisma.payment.update({ where: { id }, data: { snoozedUntil: until ? toDate(until) : null } });
 }
 
 export async function deletePayment(userId: string, id: string) {
