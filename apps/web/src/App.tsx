@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { googleEvents } from "./mock";
 import { useLedger } from "./useLedger";
 import type { Category } from "./types";
-import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, monthSummary, payStatus, STATUS_COLOR, STATUS_LABEL, type Status, recurrenceLabel, typicalAmount, upcoming } from "./selectors";
+import { calendarMonth, forecast, inr, iso, monthLabel, monthlyTotals, nextDue, periodDays, ledgerView, monthSummary, payStatus, STATUS_COLOR, STATUS_LABEL, type Status, recurrenceLabel, typicalAmount } from "./selectors";
 import type { EventItem, Payment, Recurrence } from "./types";
 import "./styles.css";
 
@@ -47,8 +47,7 @@ export function App() {
   const month = useMemo(() => monthSummary(items, payments, cur.getFullYear(), cur.getMonth(), v), [items, payments, v, cur]);
   const totals = useMemo(() => monthlyTotals(payments, cur, v), [payments, v, cur]);
   const fc = useMemo(() => forecast(items, payments, cur, v), [items, payments, v, cur]);
-  const soon = useMemo(() => upcoming(payments, today), [payments]);
-  const later = useMemo(() => soon.filter((p) => p.dueDate.slice(0, 7) !== iso(today).slice(0, 7)), [soon]);
+  const later = useMemo(() => payments.filter((p) => payStatus(p, todayIso) === "overdue" && p.dueDate.slice(0, 7) !== todayIso.slice(0, 7)).sort((a, b) => a.dueDate.localeCompare(b.dueDate)), [payments]);
   const [saveError, setSaveError] = useState("");
   const snooze = async (id: string, until: string | null) => {
     try { setSaveError(""); await L.snooze(id, until); setPaying(null); }
@@ -131,7 +130,7 @@ export function App() {
           ))}
           {isNow && later.length > 0 && (
           <>
-          <div className="sechead"><h2>Coming up and overdue from earlier</h2>{later.length > 3 && <button className="linkbtn" onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : `See all ${later.length}`}</button>}</div>
+          <div className="sechead"><h2>Overdue from earlier months</h2>{later.length > 3 && <button className="linkbtn" onClick={() => setShowAll(!showAll)}>{showAll ? "Show less" : `See all ${later.length}`}</button>}</div>
           {(showAll ? later : later.slice(0, 3)).map((p) => (
             <div className="card nextrow" key={p.id}>
               <div className="grow">
